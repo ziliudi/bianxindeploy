@@ -36,7 +36,7 @@ app.innerHTML = `
     <section class="hero">
       <div class="eyebrow">CLOUDFLARE · AUTOMATED DEPLOYMENT</div>
       <h1>把博客部署到<br><em>属于你的云端。</em></h1>
-      <p>连接 Cloudflare 账户，自动创建 D1、R2，配置 Pages 绑定，并从 GitHub 拉取源码构建部署。</p>
+      <p>连接 Cloudflare 账户，复用已有 Pages 资源绑定；仅在需要时创建 D1、R2，并从 GitHub 拉取源码构建部署。</p>
       <div class="repo-pill"><span class="github-icon">GH</span><span id="source-summary">github.com/ziliudi/bianxinblog</span><b>· main</b></div>
     </section>
     <section class="panel">
@@ -65,7 +65,7 @@ app.innerHTML = `
       </div>
       <div class="notice"><strong>首次连接 GitHub 的前提</strong><p>Cloudflare 账户必须已通过 Cloudflare Dashboard 的 Workers & Pages → Create application → Pages → Connect to Git，将 GitHub 账号授权并允许访问所选仓库。API Token 不能代替 GitHub App 授权。完成一次授权后，本工具即可通过 API 创建 Git 集成项目并触发 Cloudflare 拉取、构建。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">如果 D1 数据库或 R2 存储桶名称已被占用，会自动尝试追加 -1、-2 等数字创建新名称；同一个 Pages 项目再次部署时会沿用原有绑定资源。不会删除现有资源，执行 SQL 前请备份数据库。</p>
+      <p class="hint">选择已有 Pages 项目时，只要检测到已有 D1 或 R2 绑定，就只复用现有资源；若绑定不完整会停止部署，不会创建替代资源。仅在新建项目或已有项目完全没有资源绑定时创建资源。新资源名称冲突时会追加 -1、-2 等数字。不会删除现有资源，执行 SQL 前请备份数据库。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><span id="progress-state" class="state">执行中</span></div>
@@ -348,7 +348,7 @@ async function runDeployment() {
   if (!/^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$|^[a-z0-9]$/.test(name)) return alert('Pages 项目名称仅允许小写字母、数字和连字符，且不能以连字符开头或结尾。');
   if (!selectedAccount || !token) return alert('请先连接 Cloudflare');
   if (!refreshSource()) return alert('请填写有效的 GitHub 仓库地址（https://github.com/用户名/仓库名）。');
-  if (!confirm(`即将为账户创建/复用 D1、R2，并配置 Pages 项目「${name}」。已有数据库会执行幂等初始化 SQL，继续吗？`)) return;
+  if (!confirm(`即将检查并复用 Pages 项目的 D1、R2 绑定；仅在没有现有绑定时创建资源，并配置 Pages 项目「${name}」。已有数据库会执行幂等初始化 SQL，继续吗？`)) return;
 
   running = true;
   deployButton.disabled = true;
