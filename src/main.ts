@@ -344,7 +344,7 @@ async function showDeploymentFailure(name: string, deploymentId: string, details
     lines = (logs.data || []).map((item) => item.line).filter(Boolean);
     for (const line of lines.slice(-30)) log(line, /error|failed|failure|fatal/i.test(line) ? 'error' : 'info');
   } catch (error) {
-    log(`无法读取构建日志：${error instanceof Error ? error.message : String(error)}`, 'warn');
+    log(`无法读取构建日志：${error instanceof Error ? error.message : String(error)}`, 'info');
   }
   const diagnosis = analyzeBuildLogs(lines);
   const stage = details.latest_stage?.name || '未知阶段';
