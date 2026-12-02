@@ -4,6 +4,7 @@ type CFResult<T> = { success: boolean; result: T; errors?: { message: string }[]
 type Account = { id: string; name: string };
 type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
+type PagesProjectDetails = { deployment_configs?: { production?: { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }> } } };
 type Deployment = { id?: string; url?: string };
 
 type SourceRepo = { owner: string; repo: string; branch: string; url: string };
@@ -63,7 +64,7 @@ app.innerHTML = `
       </div>
       <div class="notice"><strong>首次连接 GitHub 的前提</strong><p>Cloudflare 账户必须已通过 Cloudflare Dashboard 的 Workers & Pages → Create application → Pages → Connect to Git，将 GitHub 账号授权并允许访问所选仓库。API Token 不能代替 GitHub App 授权。完成一次授权后，本工具即可通过 API 创建 Git 集成项目并触发 Cloudflare 拉取、构建。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">已有同名 D1 / R2 资源会复用，不会删除或清空现有数据。SQL 使用幂等初始化语句；执行前建议备份现有数据库。</p>
+      <p class="hint">如果 D1 数据库或 R2 存储桶名称已被占用，会自动尝试追加 -1、-2 等数字创建新名称；同一个 Pages 项目再次部署时会沿用原有绑定资源。不会删除现有资源，执行 SQL 前请备份数据库。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><span id="progress-state" class="state">执行中</span></div>
@@ -186,19 +187,57 @@ async function verifyAndLoad() {
   }
 }
 
-async function ensureD1(name: string): Promise<D1Database> {
-  const list = await cf<D1Database[]>(`${accountPath()}/d1/database?name=${encodeURIComponent(name)}&per_page=10`);
-  const found = (list || []).find((db) => db.name === name);
-  if (found) {
-    log(`复用 D1：${name}`, 'success');
-    return found;
+function numberedName(base: string, index: number): string {
+  if (index === 0) return base;
+  const slash = base.lastIndexOf('/');
+  const dot = base.lastIndexOf('.');
+  const hasExtension = dot > slash + 0;
+  return hasExtension
+    ? `${base.slice(0, dot)}-${index}${base.slice(dot)}`
+    : `${base}-${index}`;
+}
+
+async function listAllD1(): Promise<D1Database[]> {
+  const all: D1Database[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const batch = await cf<D1Database[]>(`${accountPath()}/d1/database?page=${page}&per_page=100`);
+    all.push(...(batch || []));
+    if (!batch || batch.length < 100) break;
   }
-  const created = await cf<D1Database>(`${accountPath()}/d1/database`, {
-    method: 'POST',
-    body: JSON.stringify({ name, primary_location_hint: 'wnam' }),
-  });
-  log(`已创建 D1：${name}`, 'success');
-  return created;
+  return all;
+}
+
+async function ensureD1(baseName: string, existingId?: string): Promise<D1Database> {
+  const databases = await listAllD1();
+  if (existingId) {
+    const bound = databases.find((db) => db.uuid === existingId);
+    if (bound) {
+      log(`沿用当前 Pages 项目的 D1：${bound.name}`, 'success');
+      return bound;
+    }
+  }
+
+  const occupied = new Set(databases.map((db) => db.name));
+  for (let index = 0; index < 1000; index++) {
+    const candidate = numberedName(baseName, index);
+    if (occupied.has(candidate)) continue;
+    try {
+      const created = await cf<D1Database>(`${accountPath()}/d1/database`, {
+        method: 'POST',
+        body: JSON.stringify({ name: candidate, primary_location_hint: 'wnam' }),
+      });
+      log(`已创建 D1：${created.name}`, 'success');
+      return created;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/already exists|already been taken|duplicate|conflict|存在|占用/i.test(message)) {
+        occupied.add(candidate);
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error(`无法为 D1 ${baseName} 找到可用名称（已尝试 1000 个编号）。`);
 }
 
 async function initializeD1(database: D1Database, sqlFile: string) {
@@ -212,20 +251,38 @@ async function initializeD1(database: D1Database, sqlFile: string) {
   log(`${database.name} 初始化 SQL 已执行`, 'success');
 }
 
-async function ensureBucket() {
+async function ensureBucket(existingBucketName?: string): Promise<string> {
   const result = await cf<{ buckets: { name: string }[] }>(`${accountPath()}/r2/buckets`);
-  if ((result.buckets || []).some((bucket) => bucket.name === BUCKET)) {
-    log(`复用 R2 存储桶：${BUCKET}`, 'success');
-    return;
+  const buckets = result.buckets || [];
+  if (existingBucketName && buckets.some((bucket) => bucket.name === existingBucketName)) {
+    log(`沿用当前 Pages 项目的 R2 存储桶：${existingBucketName}`, 'success');
+    return existingBucketName;
   }
-  await cf(`${accountPath()}/r2/buckets`, {
-    method: 'POST',
-    body: JSON.stringify({ name: BUCKET, location: 'WNAM' }),
-  });
-  log(`已创建 R2 存储桶：${BUCKET}`, 'success');
+
+  const occupied = new Set(buckets.map((bucket) => bucket.name));
+  for (let index = 0; index < 1000; index++) {
+    const candidate = numberedName(BUCKET, index);
+    if (occupied.has(candidate)) continue;
+    try {
+      await cf(`${accountPath()}/r2/buckets`, {
+        method: 'POST',
+        body: JSON.stringify({ name: candidate, location: 'WNAM' }),
+      });
+      log(`已创建 R2 存储桶：${candidate}`, 'success');
+      return candidate;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/already exists|already been taken|duplicate|conflict|存在|占用/i.test(message)) {
+        occupied.add(candidate);
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new Error(`无法为 R2 存储桶 ${BUCKET} 找到可用名称（已尝试 1000 个编号）。`);
 }
 
-function deploymentConfig(ids: Record<string, string>) {
+function deploymentConfig(ids: Record<string, string>, bucketName: string) {
   return {
     compatibility_date: '2025-03-01',
     compatibility_flags: ['nodejs_compat'],
@@ -234,12 +291,12 @@ function deploymentConfig(ids: Record<string, string>) {
       DB_USERS: { id: ids.DB_USERS },
       DB_POSTS: { id: ids.DB_POSTS },
     },
-    r2_buckets: { MEDIA_BUCKET: { name: BUCKET } },
+    r2_buckets: { MEDIA_BUCKET: { name: bucketName } },
   };
 }
 
-async function ensurePages(name: string, ids: Record<string, string>) {
-  const config = deploymentConfig(ids);
+async function ensurePages(name: string, ids: Record<string, string>, bucketName: string) {
+  const config = deploymentConfig(ids, bucketName);
   const gitSource = {
     type: 'github',
     config: {
@@ -299,17 +356,26 @@ async function runDeployment() {
   $('#result').classList.add('hidden');
   $('#progress-state').textContent = '执行中';
   try {
+    const currentProject = projects.find((project) => project.name === name);
+    let previousBindings: PagesProjectDetails['deployment_configs'] extends infer T ? { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }> } : never = {};
+    if (currentProject) {
+      const details = await cf<PagesProjectDetails>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}`);
+      previousBindings = details.deployment_configs?.production || {};
+    }
+
     const ids: Record<string, string> = {};
     for (const definition of DATABASES) {
-      log(`检查数据库：${definition.name}`);
-      const database = await ensureD1(definition.name);
+      log(`检查数据库名称：${definition.name}`);
+      const previousId = previousBindings.d1_databases?.[definition.binding]?.id;
+      const database = await ensureD1(definition.name, previousId);
       ids[definition.binding] = database.uuid;
       await initializeD1(database, definition.sql);
     }
-    log('检查 R2 媒体存储桶…');
-    await ensureBucket();
+    log('检查 R2 媒体存储桶名称…');
+    const previousBucket = previousBindings.r2_buckets?.MEDIA_BUCKET?.name;
+    const bucketName = await ensureBucket(previousBucket);
     log('配置 Pages Git 仓库、构建命令和运行时绑定…');
-    await ensurePages(name, ids);
+    await ensurePages(name, ids, bucketName);
     const deployment = await cf<Deployment>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments`, {
       method: 'POST',
       body: JSON.stringify({ branch: selectedSource.branch }),
