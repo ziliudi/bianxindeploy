@@ -4,7 +4,8 @@ type CFResult<T> = { success: boolean; result: T; errors?: { message: string }[]
 type Account = { id: string; name: string };
 type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
-type PagesProjectDetails = { deployment_configs?: { production?: { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }> } } };
+type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }> };
+type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings } };
 type Deployment = { id?: string; url?: string };
 
 type SourceRepo = { owner: string; repo: string; branch: string; url: string };
@@ -357,7 +358,7 @@ async function runDeployment() {
   $('#progress-state').textContent = '执行中';
   try {
     const currentProject = projects.find((project) => project.name === name);
-    let previousBindings: PagesProjectDetails['deployment_configs'] extends infer T ? { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }> } : never = {};
+    let previousBindings: PagesRuntimeBindings = {};
     if (currentProject) {
       const details = await cf<PagesProjectDetails>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}`);
       previousBindings = details.deployment_configs?.production || {};
