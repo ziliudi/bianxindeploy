@@ -53,3 +53,5 @@ Cloudflare Pages Git Integration 使用 Cloudflare 的 GitHub App。部署前必
 - 初始化 SQL 采用所选源码仓库提供的脚本；不要将此工具当作生产数据库迁移工具。
 - 对已有数据库执行 SQL 前务必备份。
 - XinBlog 后端由 Pages Functions 提供，随 Pages 项目部署，不需要额外创建重复的独立 Worker。
+- 部署触发后，工具会轮询 Cloudflare Pages Deployment 状态，并读取该次部署的构建日志；成功时显示 `https://项目名.pages.dev`，失败时显示失败阶段并分析日志中的常见错误线索。若失败发生在构建触发之前，则显示 Cloudflare API/资源配置返回的具体错误。
+- 部署成功结果会提示：注册的第一个用户自动成为站点超级管理员。请妥善保管首次注册账号。
