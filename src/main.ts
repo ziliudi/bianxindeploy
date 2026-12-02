@@ -74,11 +74,16 @@ app.innerHTML = `
       <div id="logs" class="logs" aria-live="polite"></div>
       <div id="result" class="result hidden"></div>
     </section>
-    <footer>XinBlog Open Source · Cloudflare Pages + D1 + R2</footer>
+    <footer class="site-footer">
+      <div>Copyright © <span id="copyright-years"></span> <a href="https://github.com/ziliudi/bianxinblog" target="_blank" rel="noreferrer">Bianxinblog</a> 版权所有</div>
+      <div>技术支持：<a href="https://github.com/ziliudi/bianxinblog" target="_blank" rel="noreferrer">bianxinblog</a> 和 AI · <a href="https://github.com/ziliudi/xinblog" target="_blank" rel="noreferrer">xinblog</a></div>
+    </footer>
   </main>
 `;
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const currentYear = new Date().getFullYear();
+$('#copyright-years').textContent = currentYear === 2026 ? '2026' : `2026–${currentYear}`;
 const tokenInput = $('#token') as HTMLInputElement;
 const accountSelect = $('#account') as HTMLSelectElement;
 const projectInput = $('#project') as HTMLInputElement;
