@@ -355,6 +355,36 @@ async function showDeploymentFailure(name: string, deploymentId: string, details
   log(`部署失败原因分析：${diagnosis}`, 'error');
 }
 
+function appendSecretPanel(result: HTMLElement, secret: string | undefined) {
+  if (secret) {
+    const secretBox = document.createElement('section');
+    secretBox.className = 'secret-reveal';
+    const heading = document.createElement('h4');
+    heading.textContent = 'JWT_SECRET 已生成并配置';
+    const warning = document.createElement('p');
+    warning.textContent = '请立即复制并妥善保管此密钥。关闭或刷新页面后无法再次从 Cloudflare 读取机密值；请勿公开分享或提交到代码仓库。';
+    const row = document.createElement('div');
+    row.className = 'secret-copy-row';
+    const value = document.createElement('code');
+    value.textContent = secret;
+    const copy = document.createElement('button');
+    copy.className = 'button secondary';
+    copy.textContent = '复制密钥';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(secret); copy.textContent = '已复制'; }
+      catch { copy.textContent = '复制失败，请手动复制'; }
+    });
+    row.append(value, copy);
+    secretBox.append(heading, warning, row);
+    result.append(secretBox);
+  } else {
+    const preserved = document.createElement('p');
+    preserved.className = 'muted';
+    preserved.textContent = '检测到已有 JWT_SECRET，已保留原密钥。出于安全原因，Cloudflare 不会再次显示其内容。';
+    result.append(preserved);
+  }
+}
+
 function generateSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = '';
@@ -492,6 +522,7 @@ async function runDeployment() {
     const details = await waitForDeployment(name, deployment.id);
     if (details.latest_stage?.status !== 'success' || details.latest_stage?.name !== 'deploy') {
       await showDeploymentFailure(name, deployment.id, details);
+      appendSecretPanel($('#result'), secretToShow);
       return;
     }
     const result = $('#result');
@@ -509,33 +540,7 @@ async function runDeployment() {
     result.append(heading, link, adminNote);
     $('#progress-state').textContent = '部署成功';
     log(`部署成功，站点地址：${siteUrl}`, 'success');
-    if (secretToShow) {
-      const secretBox = document.createElement('section');
-      secretBox.className = 'secret-reveal';
-      const heading = document.createElement('h4');
-      heading.textContent = 'JWT_SECRET 已生成并配置';
-      const warning = document.createElement('p');
-      warning.textContent = '请立即复制并妥善保管此密钥。关闭或刷新页面后无法再次从 Cloudflare 读取机密值；请勿公开分享或提交到代码仓库。';
-      const row = document.createElement('div');
-      row.className = 'secret-copy-row';
-      const value = document.createElement('code');
-      value.textContent = secretToShow;
-      const copy = document.createElement('button');
-      copy.className = 'button secondary';
-      copy.textContent = '复制密钥';
-      copy.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(secretToShow); copy.textContent = '已复制'; }
-        catch { copy.textContent = '复制失败，请手动复制'; }
-      });
-      row.append(value, copy);
-      secretBox.append(heading, warning, row);
-      result.append(secretBox);
-    } else {
-      const preserved = document.createElement('p');
-      preserved.className = 'muted';
-      preserved.textContent = '检测到已有 JWT_SECRET，已保留原密钥。出于安全原因，Cloudflare 不会再次显示其内容。';
-      result.append(preserved);
-    }
+    appendSecretPanel(result, secretToShow);
   } catch (error) {
     log(error instanceof Error ? error.message : String(error), 'error');
     $('#progress-state').textContent = '失败';
