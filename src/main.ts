@@ -227,7 +227,7 @@ async function ensureBucket() {
 
 function deploymentConfig(ids: Record<string, string>) {
   return {
-    compatibility_date: '2026-12-03',
+    compatibility_date: '2025-03-01',
     compatibility_flags: ['nodejs_compat'],
     d1_databases: {
       DB_CONFIG: { id: ids.DB_CONFIG },
