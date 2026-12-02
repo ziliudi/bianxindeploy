@@ -212,10 +212,11 @@ async function ensureD1(baseName: string, existingId?: string): Promise<D1Databa
   const databases = await listAllD1();
   if (existingId) {
     const bound = databases.find((db) => db.uuid === existingId);
-    if (bound) {
-      log(`沿用当前 Pages 项目的 D1：${bound.name}`, 'success');
-      return bound;
+    if (!bound) {
+      throw new Error(`Pages 项目绑定的 D1 数据库 ID ${existingId} 在当前账户中不存在；为避免创建替代数据库，本次停止部署。`);
     }
+    log(`沿用当前 Pages 项目的 D1：${bound.name}`, 'success');
+    return bound;
   }
 
   const occupied = new Set(databases.map((db) => db.name));
@@ -365,6 +366,7 @@ async function runDeployment() {
     }
 
     const ids: Record<string, string> = {};
+    let bucketName: string;
     const existingD1Bindings = previousBindings.d1_databases || {};
     const existingR2Bindings = previousBindings.r2_buckets || {};
     const hasExistingResourceBindings =
@@ -389,7 +391,7 @@ async function runDeployment() {
         await initializeD1(database, definition.sql);
       }
       log(`沿用已有 R2 存储桶：${existingBucket}`, 'success');
-      var bucketName = existingBucket;
+      bucketName = existingBucket;
     } else {
       for (const definition of DATABASES) {
         log(`检查数据库名称：${definition.name}`);
@@ -398,7 +400,7 @@ async function runDeployment() {
         await initializeD1(database, definition.sql);
       }
       log('检查 R2 媒体存储桶名称…');
-      var bucketName = await ensureBucket();
+      bucketName = await ensureBucket();
     }
     log('配置 Pages Git 仓库、构建命令和运行时绑定…');
     await ensurePages(name, ids, bucketName);
