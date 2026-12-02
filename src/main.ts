@@ -542,8 +542,19 @@ async function runDeployment() {
     log(`部署成功，站点地址：${siteUrl}`, 'success');
     appendSecretPanel(result, secretToShow);
   } catch (error) {
-    log(error instanceof Error ? error.message : String(error), 'error');
-    $('#progress-state').textContent = '失败';
+    const message = error instanceof Error ? error.message : String(error);
+    log(message, 'error');
+    $('#progress-state').textContent = '部署失败';
+    const result = $('#result');
+    result.classList.remove('hidden');
+    const heading = document.createElement('h3');
+    heading.textContent = '部署失败';
+    const cause = document.createElement('p');
+    cause.textContent = '失败原因：' + message;
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = '本次未能取得完整的 Pages 构建日志（可能在资源配置或触发构建前失败）。请根据上方错误信息检查配置；如果已有 Deployment ID，Cloudflare Pages 部署详情中可查看完整构建日志。';
+    result.append(heading, cause, note);
   } finally {
     running = false;
     document.querySelectorAll<HTMLInputElement>('input[name="source-kind"], #custom-source').forEach((input) => { input.disabled = false; });
