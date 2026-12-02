@@ -8,7 +8,7 @@ const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
 const DATABASE_ID = '[a-f0-9-]{36}';
 
 const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
-  { pattern: /^user\\/tokens\\/verify$/, methods: ['GET'] },
+  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
   { pattern: /^accounts$/, methods: ['GET'] },
   { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
   { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}$`), methods: ['GET', 'PATCH'] },
