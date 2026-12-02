@@ -32,7 +32,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <main class="shell">
     <header class="topbar">
-      <a class="brand" href="#"><span class="brand-mark">X</span><span>XinBlog <i>DEPLOY</i></span></a>
+      <a class="brand" href="#"><span class="brand-mark">X</span><span>Bianxinblog <i>DEPLOY</i></span></a>
       <span class="secure"><span></span> 浏览器本地执行 · Token 不会保存</span>
     </header>
     <section class="hero">
@@ -51,13 +51,13 @@ app.innerHTML = `
         <div class="permission-grid">
           <span>Pages · Read + Write</span><span>D1 · Read + Edit/Write</span><span>Workers Scripts · Read + Write</span><span>Workers R2 Storage · Read + Write</span><span>Account Settings · Read</span><span>Memberships · Read</span>
         </div>
-        <p>请将账户资源范围限定为需要部署的 Cloudflare 账户。Workers Scripts 权限按你的要求列出；当前 XinBlog 采用 Pages Functions，实际脚本随 Pages 一起部署，不会额外创建重复的独立 Worker。</p>
+        <p>请将账户资源范围限定为需要部署的 Cloudflare 账户。Workers Scripts 权限按你的要求列出；当前 Bianxinblog 采用 Pages Functions，实际脚本随 Pages 一起部署，不会额外创建重复的独立 Worker。</p>
       </div>
       <div id="account-wrap" class="hidden"><label class="field-label" for="account">Cloudflare 账户</label><select id="account"></select></div>
     </section>
     <section class="panel">
       <div class="panel-head"><div><span class="step">02</span><div><h2>部署配置</h2><p>选择或新建 Pages 项目</p></div></div><span class="tag">GitHub 自动构建</span></div>
-      <div class="source-choice"><span class="field-label">博客源码仓库</span><label><input type="radio" name="source-kind" value="default" checked /> 默认项目：<code>ziliudi/bianxinblog</code></label><label><input type="radio" name="source-kind" value="custom" /> 使用魔改版仓库（由你填写）</label><input id="custom-source" class="source-input hidden" type="url" placeholder="https://github.com/用户名/仓库名" autocomplete="url" spellcheck="false" /><p id="source-error" class="source-error hidden">请输入有效的 GitHub 仓库地址。</p><p class="hint">默认使用 XinBlog 主项目。选择魔改版时，工具会从你填写的仓库拉取源码及 db/*.sql 初始化文件。</p></div>
+      <div class="source-choice"><span class="field-label">博客源码仓库</span><label><input type="radio" name="source-kind" value="default" checked /> 默认项目：<code>ziliudi/bianxinblog</code></label><label><input type="radio" name="source-kind" value="custom" /> 使用魔改版仓库（由你填写）</label><input id="custom-source" class="source-input hidden" type="url" placeholder="https://github.com/用户名/仓库名" autocomplete="url" spellcheck="false" /><p id="source-error" class="source-error hidden">请输入有效的 GitHub 仓库地址。</p><p class="hint">默认使用 Bianxinblog 主项目。选择魔改版时，工具会从你填写的仓库拉取源码及 db/*.sql 初始化文件。</p></div>
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
@@ -75,6 +75,7 @@ app.innerHTML = `
       <div id="result" class="result hidden"></div>
     </section>
     <footer class="site-footer">
+      <div><a href="https://github.com/ziliudi/bianxinblog" target="_blank" rel="noreferrer">Bianxinblog 部署工具</a></div>
       <div>Copyright © <span id="copyright-years"></span> <a href="https://github.com/ziliudi/bianxinblog" target="_blank" rel="noreferrer">Bianxinblog</a> 版权所有</div>
       <div>技术支持：<a href="https://github.com/ziliudi/xinblog" target="_blank" rel="noreferrer">xinblog</a> 和 GPT AI</div>
     </footer>
