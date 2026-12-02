@@ -302,7 +302,7 @@ function generateSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
 async function ensurePages(name: string, ids: Record<string, string>, bucketName: string, productionSecret?: string, previewSecret?: string) {
@@ -413,8 +413,8 @@ async function runDeployment() {
       log('检查 R2 媒体存储桶名称…');
       bucketName = await ensureBucket();
     }
-    const productionHasJwtSecret = Object.prototype.hasOwnProperty.call(previousBindings.env_vars || {}, 'JWT_SECRET');
-    const previewHasJwtSecret = Object.prototype.hasOwnProperty.call(previousPreviewBindings.env_vars || {}, 'JWT_SECRET');
+    const productionHasJwtSecret = Boolean(previousBindings.env_vars?.JWT_SECRET);
+    const previewHasJwtSecret = Boolean(previousPreviewBindings.env_vars?.JWT_SECRET);
     const productionSecret = productionHasJwtSecret ? undefined : generateSecret();
     const previewSecret = previewHasJwtSecret ? undefined : (productionSecret || generateSecret());
     if (productionSecret || previewSecret) {
