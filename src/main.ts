@@ -4,7 +4,7 @@ type CFResult<T> = { success: boolean; result: T; errors?: { message: string }[]
 type Account = { id: string; name: string };
 type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
-type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }>; env_vars?: Record<string, { type?: string; value?: string } | null> };
+type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }>; env_vars?: Record<string, { type?: string; value?: string } | null>; ai?: { binding?: string } };
 type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings } };
 type Deployment = { id?: string; url?: string };
 
@@ -61,7 +61,7 @@ app.innerHTML = `
       <div class="resource-grid">
         <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small>自动创建并初始化 SQL</small></div>
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small>${BUCKET}</small></div>
-        <div><span class="resource-icon">ƒ</span><strong>Pages Worker</strong><small>绑定 D1 + R2</small></div>
+        <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
       <div class="notice"><strong>首次连接 GitHub 的前提</strong><p>Cloudflare 账户必须已通过 Cloudflare Dashboard 的 Workers & Pages → Create application → Pages → Connect to Git，将 GitHub 账号授权并允许访问所选仓库。API Token 不能代替 GitHub App 授权。完成一次授权后，本工具即可通过 API 创建 Git 集成项目并触发 Cloudflare 拉取、构建。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
@@ -288,6 +288,7 @@ function deploymentConfig(ids: Record<string, string>, bucketName: string, jwtSe
   return {
     compatibility_date: '2025-03-01',
     compatibility_flags: ['nodejs_compat'],
+    ai: { binding: 'AI' },
     d1_databases: {
       DB_CONFIG: { id: ids.DB_CONFIG },
       DB_USERS: { id: ids.DB_USERS },
@@ -369,6 +370,7 @@ async function runDeployment() {
   try {
     const currentProject = projects.find((project) => project.name === name);
     let previousBindings: PagesRuntimeBindings = {};
+    let previousPreviewBindings: PagesRuntimeBindings = {};
     if (currentProject) {
       const details = await cf<PagesProjectDetails>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}`);
       previousBindings = details.deployment_configs?.production || {};
@@ -377,7 +379,6 @@ async function runDeployment() {
 
     const ids: Record<string, string> = {};
     let bucketName: string;
-    let previousPreviewBindings: PagesRuntimeBindings = {};
     const existingD1Bindings = previousBindings.d1_databases || {};
     const existingR2Bindings = previousBindings.r2_buckets || {};
     const hasExistingResourceBindings =
@@ -417,6 +418,7 @@ async function runDeployment() {
     const previewHasJwtSecret = Boolean(previousPreviewBindings.env_vars?.JWT_SECRET);
     const productionSecret = productionHasJwtSecret ? undefined : generateSecret();
     const previewSecret = previewHasJwtSecret ? undefined : (productionSecret || generateSecret());
+    const secretToShow = productionSecret || previewSecret;
     if (productionSecret || previewSecret) {
       log('自动生成并配置缺失的 JWT_SECRET 机密变量（生产/预览环境）；不会要求手动输入。', 'success');
     } else {
@@ -433,7 +435,34 @@ async function runDeployment() {
     const result = $('#result');
     result.classList.remove('hidden');
     const siteUrl = deployment.url || `https://${name}.pages.dev`;
-    result.innerHTML = `<h3>已触发 Cloudflare Pages 构建</h3><p>Cloudflare 正在从 GitHub 的 ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支拉取源码并构建。请在 Deployments 页面查看构建阶段和最终状态。</p><a href="${siteUrl}" target="_blank" rel="noreferrer">打开部署站点 ↗</a><p class="muted">如果 GitHub App 尚未授权访问仓库，Cloudflare 将无法拉取源码，请先完成一次授权。</p>`;
+    result.innerHTML = `<h3>已触发 Cloudflare Pages 构建</h3><p>Cloudflare 正在从 GitHub 的 ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支拉取源码并构建部署。请在 Deployments 页面查看最终状态。</p><a href="${siteUrl}" target="_blank" rel="noreferrer">打开部署站点 ↗</a><p class="muted">Workers AI 已配置为 AI 绑定。若 GitHub App 尚未授权访问仓库，请先完成授权。</p>`;
+    if (secretToShow) {
+      const secretBox = document.createElement('section');
+      secretBox.className = 'secret-reveal';
+      const heading = document.createElement('h4');
+      heading.textContent = 'JWT_SECRET 已生成并配置';
+      const warning = document.createElement('p');
+      warning.textContent = '请立即复制并妥善保管此密钥。关闭或刷新页面后无法再次从 Cloudflare 读取机密值；请勿公开分享或提交到代码仓库。';
+      const row = document.createElement('div');
+      row.className = 'secret-copy-row';
+      const value = document.createElement('code');
+      value.textContent = secretToShow;
+      const copy = document.createElement('button');
+      copy.className = 'button secondary';
+      copy.textContent = '复制密钥';
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(secretToShow); copy.textContent = '已复制'; }
+        catch { copy.textContent = '复制失败，请手动复制'; }
+      });
+      row.append(value, copy);
+      secretBox.append(heading, warning, row);
+      result.append(secretBox);
+    } else {
+      const preserved = document.createElement('p');
+      preserved.className = 'muted';
+      preserved.textContent = '检测到已有 JWT_SECRET，已保留原密钥。出于安全原因，Cloudflare 不会再次显示其内容。';
+      result.append(preserved);
+    }
   } catch (error) {
     log(error instanceof Error ? error.message : String(error), 'error');
     $('#progress-state').textContent = '失败';
