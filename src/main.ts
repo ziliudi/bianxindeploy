@@ -77,7 +77,7 @@ app.innerHTML = `
     <footer class="site-footer">
       <div><a href="https://github.com/ziliudi/bianxinblog" target="_blank" rel="noreferrer">Bianxinblog 部署工具</a></div>
       <div>Copyright © <span id="copyright-years"></span> <a href="https://github.com/ziliudi/bianxinblog" target="_blank" rel="noreferrer">Bianxinblog</a> 版权所有</div>
-      <div>技术支持：<a href="https://github.com/ziliudi/xinblog" target="_blank" rel="noreferrer">xinblog</a> 和 GPT AI</div>
+      <div>技术支持：<a href="https://github.com/xiao-xin8/XinBlog" target="_blank" rel="noreferrer">xinblog</a> 和 GPT AI</div>
     </footer>
   </main>
 `;
