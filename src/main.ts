@@ -4,8 +4,8 @@ type CFResult<T> = { success: boolean; result: T; errors?: { message: string }[]
 type Account = { id: string; name: string };
 type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
-type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }> };
-type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings } };
+type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }>; env_vars?: Record<string, { type?: string; value?: string } | null> };
+type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings } };
 type Deployment = { id?: string; url?: string };
 
 type SourceRepo = { owner: string; repo: string; branch: string; url: string };
@@ -284,7 +284,7 @@ async function ensureBucket(existingBucketName?: string): Promise<string> {
   throw new Error(`无法为 R2 存储桶 ${BUCKET} 找到可用名称（已尝试 1000 个编号）。`);
 }
 
-function deploymentConfig(ids: Record<string, string>, bucketName: string) {
+function deploymentConfig(ids: Record<string, string>, bucketName: string, jwtSecret?: string) {
   return {
     compatibility_date: '2025-03-01',
     compatibility_flags: ['nodejs_compat'],
@@ -294,11 +294,20 @@ function deploymentConfig(ids: Record<string, string>, bucketName: string) {
       DB_POSTS: { id: ids.DB_POSTS },
     },
     r2_buckets: { MEDIA_BUCKET: { name: bucketName } },
+    ...(jwtSecret ? { env_vars: { JWT_SECRET: { type: 'secret_text', value: jwtSecret } } } : {}),
   };
 }
 
-async function ensurePages(name: string, ids: Record<string, string>, bucketName: string) {
-  const config = deploymentConfig(ids, bucketName);
+function generateSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+}
+
+async function ensurePages(name: string, ids: Record<string, string>, bucketName: string, productionSecret?: string, previewSecret?: string) {
+  const productionConfig = deploymentConfig(ids, bucketName, productionSecret);
+  const previewConfig = deploymentConfig(ids, bucketName, previewSecret);
   const gitSource = {
     type: 'github',
     config: {
@@ -323,7 +332,7 @@ async function ensurePages(name: string, ids: Record<string, string>, bucketName
       body: JSON.stringify({
         source: gitSource,
         build_config: buildConfig,
-        deployment_configs: { production: config, preview: config },
+        deployment_configs: { production: productionConfig, preview: previewConfig },
       }),
     });
     log(`已更新 Pages 项目源码、构建配置与绑定：${name}`, 'success');
@@ -335,7 +344,7 @@ async function ensurePages(name: string, ids: Record<string, string>, bucketName
         production_branch: selectedSource.branch,
         source: gitSource,
         build_config: buildConfig,
-        deployment_configs: { production: config, preview: config },
+        deployment_configs: { production: productionConfig, preview: previewConfig },
       }),
     });
     log(`已创建 Git 集成 Pages 项目：${name}`, 'success');
@@ -363,10 +372,12 @@ async function runDeployment() {
     if (currentProject) {
       const details = await cf<PagesProjectDetails>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}`);
       previousBindings = details.deployment_configs?.production || {};
+      previousPreviewBindings = details.deployment_configs?.preview || {};
     }
 
     const ids: Record<string, string> = {};
     let bucketName: string;
+    let previousPreviewBindings: PagesRuntimeBindings = {};
     const existingD1Bindings = previousBindings.d1_databases || {};
     const existingR2Bindings = previousBindings.r2_buckets || {};
     const hasExistingResourceBindings =
@@ -402,8 +413,17 @@ async function runDeployment() {
       log('检查 R2 媒体存储桶名称…');
       bucketName = await ensureBucket();
     }
+    const productionHasJwtSecret = Object.prototype.hasOwnProperty.call(previousBindings.env_vars || {}, 'JWT_SECRET');
+    const previewHasJwtSecret = Object.prototype.hasOwnProperty.call(previousPreviewBindings.env_vars || {}, 'JWT_SECRET');
+    const productionSecret = productionHasJwtSecret ? undefined : generateSecret();
+    const previewSecret = previewHasJwtSecret ? undefined : (productionSecret || generateSecret());
+    if (productionSecret || previewSecret) {
+      log('自动生成并配置缺失的 JWT_SECRET 机密变量（生产/预览环境）；不会要求手动输入。', 'success');
+    } else {
+      log('检测到生产与预览环境均已有 JWT_SECRET，保持原密钥不变。', 'success');
+    }
     log('配置 Pages Git 仓库、构建命令和运行时绑定…');
-    await ensurePages(name, ids, bucketName);
+    await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
     const deployment = await cf<Deployment>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments`, {
       method: 'POST',
       body: JSON.stringify({ branch: selectedSource.branch }),
