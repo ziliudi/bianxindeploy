@@ -273,7 +273,7 @@ async function ensurePages(name: string, ids: Record<string, string>) {
       method: 'POST',
       body: JSON.stringify({
         name,
-        production_branch: BRANCH,
+        production_branch: selectedSource.branch,
         source: gitSource,
         build_config: buildConfig,
         deployment_configs: { production: config, preview: config },
