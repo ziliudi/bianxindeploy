@@ -44,8 +44,9 @@ Cloudflare Pages Git Integration 使用 Cloudflare 的 GitHub App。部署前必
 
 ## 资源与数据保护
 
-- 已存在同名 D1 / R2 资源会复用，不删除资源。
-- 初始化 SQL 采用项目提供的初始化脚本；不要将此工具当作生产数据库迁移工具。
+- 创建 D1 数据库或 R2 存储桶时，如果基础名称已被占用，工具会依次尝试追加数字后缀，例如 `myblog-posts`、`myblog-posts-1`、`myblog-posts-2`；带扩展名的文件名采用在扩展名前追加数字的规则，例如 `myblog-posts.db`、`myblog-posts-1.db`。
+- 同一个 Pages 项目再次部署时，工具会读取该项目现有的 D1 / R2 绑定并继续使用原资源，避免每次部署都创建新的编号资源。不同 Pages 项目则会为名称冲突创建独立编号资源。
+- 工具目前创建的是 Cloudflare D1 数据库和 R2 存储桶，不会在 R2 中创建目录或文件；R2 对象键/目录结构由博客运行期间的媒体上传功能管理。
+- 初始化 SQL 采用所选源码仓库提供的脚本；不要将此工具当作生产数据库迁移工具。
 - 对已有数据库执行 SQL 前务必备份。
-- XinBlog 后端由 Pages Worker 提供，随 Pages 项目部署，不需要额外创建重复的独立 Worker。
-- 同名数据库和 R2 bucket 是固定资源名；部署到同一账户的多个博客实例会复用这些资源，请留意数据隔离需求。
+- XinBlog 后端由 Pages Functions 提供，随 Pages 项目部署，不需要额外创建重复的独立 Worker。
