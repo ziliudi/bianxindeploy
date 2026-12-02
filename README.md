@@ -48,6 +48,7 @@ Cloudflare Pages Git Integration 使用 Cloudflare 的 GitHub App。部署前必
 - 选择已有 Pages 项目时，工具先读取该项目的生产环境绑定。只要检测到已有 D1 或 R2 绑定，就进入“只复用、不新建”模式：复用博客所需的 `DB_CONFIG`、`DB_USERS`、`DB_POSTS` 和 `MEDIA_BUCKET`。若绑定不完整，或绑定的 D1 ID 在当前账户中不存在，会停止部署并提示补齐/修复绑定，不会擅自创建替代资源。
 - 只有新建 Pages 项目，或所选已有项目完全没有 D1、R2 绑定时，工具才会创建所需资源。不同 Pages 项目仍按名称冲突规则追加编号。
 - 工具目前创建的是 Cloudflare D1 数据库和 R2 存储桶，不会在 R2 中创建目录或文件；R2 对象键/目录结构由博客运行期间的媒体上传功能管理。
+- 部署时自动使用浏览器安全随机数生成缺失的 `JWT_SECRET`，通过 Cloudflare Pages API 以 `secret_text` 机密变量写入生产与预览环境；已有环境中的密钥保持不变，不要求用户手动输入或保存密钥。该密钥用于博客登录态 JWT 的签名与验证。
 - 初始化 SQL 采用所选源码仓库提供的脚本；不要将此工具当作生产数据库迁移工具。
 - 对已有数据库执行 SQL 前务必备份。
 - XinBlog 后端由 Pages Functions 提供，随 Pages 项目部署，不需要额外创建重复的独立 Worker。
