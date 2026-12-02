@@ -6,9 +6,9 @@ type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
 type Deployment = { id?: string; url?: string };
 
-const OWNER = 'ziliudi';
-const REPO = 'bianxinblog';
-const BRANCH = 'main';
+type SourceRepo = { owner: string; repo: string; branch: string; url: string };
+const DEFAULT_SOURCE: SourceRepo = { owner: 'ziliudi', repo: 'bianxinblog', branch: 'main', url: 'https://github.com/ziliudi/bianxinblog' };
+let selectedSource: SourceRepo = DEFAULT_SOURCE;
 const API = '/api/cf';
 const BUCKET = 'xinblogmedia';
 const DATABASES = [
@@ -22,6 +22,7 @@ let selectedAccount = '';
 let accounts: Account[] = [];
 let projects: PagesProject[] = [];
 let running = false;
+let sourceValid = true;
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
@@ -34,7 +35,7 @@ app.innerHTML = `
       <div class="eyebrow">CLOUDFLARE · AUTOMATED DEPLOYMENT</div>
       <h1>把博客部署到<br><em>属于你的云端。</em></h1>
       <p>连接 Cloudflare 账户，自动创建 D1、R2，配置 Pages 绑定，并从 GitHub 拉取源码构建部署。</p>
-      <div class="repo-pill"><span class="github-icon">GH</span><span>github.com/${OWNER}/${REPO}</span><b>· ${BRANCH}</b></div>
+      <div class="repo-pill"><span class="github-icon">GH</span><span id="source-summary">github.com/ziliudi/bianxinblog</span><b>· main</b></div>
     </section>
     <section class="panel">
       <div class="panel-head"><div><span class="step">01</span><div><h2>连接 Cloudflare</h2><p>使用具有所需账户权限的 API Token</p></div></div><span id="connection-state" class="state">未连接</span></div>
@@ -52,6 +53,7 @@ app.innerHTML = `
     </section>
     <section class="panel">
       <div class="panel-head"><div><span class="step">02</span><div><h2>部署配置</h2><p>选择或新建 Pages 项目</p></div></div><span class="tag">GitHub 自动构建</span></div>
+      <div class="source-choice"><span class="field-label">博客源码仓库</span><label><input type="radio" name="source-kind" value="default" checked /> 默认项目：<code>ziliudi/bianxinblog</code></label><label><input type="radio" name="source-kind" value="custom" /> 使用魔改版仓库（由你填写）</label><input id="custom-source" class="source-input hidden" type="url" placeholder="https://github.com/用户名/仓库名" autocomplete="url" spellcheck="false" /><p id="source-error" class="source-error hidden">请输入有效的 GitHub 仓库地址。</p><p class="hint">默认使用 XinBlog 主项目。选择魔改版时，工具会从你填写的仓库拉取源码及 db/*.sql 初始化文件。</p></div>
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
@@ -59,7 +61,7 @@ app.innerHTML = `
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small>${BUCKET}</small></div>
         <div><span class="resource-icon">ƒ</span><strong>Pages Worker</strong><small>绑定 D1 + R2</small></div>
       </div>
-      <div class="notice"><strong>首次连接 GitHub 的前提</strong><p>Cloudflare 账户必须已通过 Cloudflare Dashboard 的 Workers & Pages → Create application → Pages → Connect to Git，将 GitHub 账号授权并允许访问 ${OWNER}/${REPO}。API Token 不能代替 GitHub App 授权。完成一次授权后，本工具即可通过 API 创建 Git 集成项目并触发 Cloudflare 拉取、构建。</p></div>
+      <div class="notice"><strong>首次连接 GitHub 的前提</strong><p>Cloudflare 账户必须已通过 Cloudflare Dashboard 的 Workers & Pages → Create application → Pages → Connect to Git，将 GitHub 账号授权并允许访问所选仓库。API Token 不能代替 GitHub App 授权。完成一次授权后，本工具即可通过 API 创建 Git 集成项目并触发 Cloudflare 拉取、构建。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
       <p class="hint">已有同名 D1 / R2 资源会复用，不会删除或清空现有数据。SQL 使用幂等初始化语句；执行前建议备份现有数据库。</p>
     </section>
@@ -92,11 +94,28 @@ function log(message: string, kind: 'info' | 'success' | 'error' = 'info') {
   row.scrollIntoView({ block: 'nearest' });
 }
 
+function parseGitHubRepoUrl(value: string): SourceRepo | null {
+  const match = value.trim().match(/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i);
+  if (!match || match[2] === '.' || match[2] === '..') return null;
+  return { owner: match[1], repo: match[2], branch: 'main', url: `https://github.com/${match[1]}/${match[2]}` };
+}
+
+function refreshSource(): boolean {
+  const kind = document.querySelector<HTMLInputElement>('input[name="source-kind"]:checked')?.value || 'default';
+  const input = $('#custom-source') as HTMLInputElement;
+  const error = $('#source-error');
+  if (kind === 'default') { selectedSource = DEFAULT_SOURCE; sourceValid = true; error.classList.add('hidden'); }
+  else { const parsed = parseGitHubRepoUrl(input.value); sourceValid = !!parsed; if (parsed) selectedSource = parsed; error.classList.toggle('hidden', sourceValid); }
+  $('#source-summary').textContent = selectedSource.url.replace('https://', '');
+  deployButton.disabled = !token || !selectedAccount || running || !sourceValid;
+  return sourceValid;
+}
+
 function setConnection(connected: boolean, label: string) {
   const state = $('#connection-state');
   state.textContent = label;
   state.className = `state ${connected ? 'connected' : ''}`;
-  deployButton.disabled = !connected || running || !selectedAccount;
+  deployButton.disabled = !connected || running || !selectedAccount || !sourceValid;
 }
 
 async function cf<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -183,7 +202,7 @@ async function ensureD1(name: string): Promise<D1Database> {
 }
 
 async function initializeD1(database: D1Database, sqlFile: string) {
-  const response = await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/db/${encodeURIComponent(sqlFile)}`);
+  const response = await fetch(`https://raw.githubusercontent.com/${selectedSource.owner}/${selectedSource.repo}/${selectedSource.branch}/db/${encodeURIComponent(sqlFile)}`);
   if (!response.ok) throw new Error(`读取 db/${sqlFile} 失败：HTTP ${response.status}`);
   const sql = await response.text();
   await cf(`${accountPath()}/d1/database/${database.uuid}/query`, {
@@ -224,8 +243,8 @@ async function ensurePages(name: string, ids: Record<string, string>) {
   const gitSource = {
     type: 'github',
     config: {
-      owner: OWNER,
-      repo_name: REPO,
+      owner: selectedSource.owner,
+      repo_name: selectedSource.repo,
       production_branch: selectedSource.branch,
       deployments_enabled: true,
       production_deployments_enabled: true,
@@ -269,6 +288,7 @@ async function runDeployment() {
   if (!name) return alert('请填写 Pages 项目名称');
   if (!/^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$|^[a-z0-9]$/.test(name)) return alert('Pages 项目名称仅允许小写字母、数字和连字符，且不能以连字符开头或结尾。');
   if (!selectedAccount || !token) return alert('请先连接 Cloudflare');
+  if (!refreshSource()) return alert('请填写有效的 GitHub 仓库地址（https://github.com/用户名/仓库名）。');
   if (!confirm(`即将为账户创建/复用 D1、R2，并配置 Pages 项目「${name}」。已有数据库会执行幂等初始化 SQL，继续吗？`)) return;
 
   running = true;
@@ -292,9 +312,9 @@ async function runDeployment() {
     await ensurePages(name, ids);
     const deployment = await cf<Deployment>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments`, {
       method: 'POST',
-      body: JSON.stringify({ branch: BRANCH }),
+      body: JSON.stringify({ branch: selectedSource.branch }),
     });
-    log(`已触发 GitHub ${BRANCH} 分支构建。${deployment.id ? ` Deployment: ${deployment.id}` : ''}`, 'success');
+    log(`已触发 GitHub ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支构建。${deployment.id ? ` Deployment: ${deployment.id}` : ''}`, 'success');
     $('#progress-state').textContent = '构建已触发';
     const result = $('#result');
     result.classList.remove('hidden');
@@ -305,10 +325,16 @@ async function runDeployment() {
     $('#progress-state').textContent = '失败';
   } finally {
     running = false;
-    deployButton.disabled = !token || !selectedAccount;
+    document.querySelectorAll<HTMLInputElement>('input[name="source-kind"], #custom-source').forEach((input) => { input.disabled = false; });
+    deployButton.disabled = !token || !selectedAccount || !sourceValid;
   }
 }
 
+document.querySelectorAll<HTMLInputElement>('input[name="source-kind"]').forEach((radio) => radio.addEventListener('change', () => {
+  $('#custom-source').classList.toggle('hidden', radio.value !== 'custom' || !radio.checked);
+  refreshSource();
+}));
+$('#custom-source').addEventListener('input', refreshSource);
 connectButton.addEventListener('click', verifyAndLoad);
 accountSelect.addEventListener('change', async () => {
   selectedAccount = accountSelect.value;
@@ -330,3 +356,4 @@ projectInput.addEventListener('input', () => {
 });
 deployButton.addEventListener('click', runDeployment);
 window.addEventListener('beforeunload', () => { token = ''; });
+refreshSource();
