@@ -365,16 +365,41 @@ async function runDeployment() {
     }
 
     const ids: Record<string, string> = {};
-    for (const definition of DATABASES) {
-      log(`检查数据库名称：${definition.name}`);
-      const previousId = previousBindings.d1_databases?.[definition.binding]?.id;
-      const database = await ensureD1(definition.name, previousId);
-      ids[definition.binding] = database.uuid;
-      await initializeD1(database, definition.sql);
+    const existingD1Bindings = previousBindings.d1_databases || {};
+    const existingR2Bindings = previousBindings.r2_buckets || {};
+    const hasExistingResourceBindings =
+      Object.keys(existingD1Bindings).length > 0 || Object.keys(existingR2Bindings).length > 0;
+
+    if (currentProject && hasExistingResourceBindings) {
+      log('检测到所选 Pages 项目已有资源绑定：优先复用现有资源，不创建新的 D1 或 R2。', 'success');
+
+      const missingD1 = DATABASES.filter((definition) => !existingD1Bindings[definition.binding]?.id);
+      const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
+      if (missingD1.length || !existingBucket) {
+        const missing = [
+          ...missingD1.map((item) => item.binding),
+          ...(!existingBucket ? ['MEDIA_BUCKET'] : []),
+        ];
+        throw new Error(`该 Pages 项目已有部分资源绑定，但缺少博客所需绑定：${missing.join('、')}。为避免擅自创建新资源，本次已停止部署；请先在 Cloudflare Pages 项目设置中补齐绑定。`);
+      }
+
+      for (const definition of DATABASES) {
+        const database = await ensureD1(definition.name, existingD1Bindings[definition.binding].id);
+        ids[definition.binding] = database.uuid;
+        await initializeD1(database, definition.sql);
+      }
+      log(`沿用已有 R2 存储桶：${existingBucket}`, 'success');
+      var bucketName = existingBucket;
+    } else {
+      for (const definition of DATABASES) {
+        log(`检查数据库名称：${definition.name}`);
+        const database = await ensureD1(definition.name);
+        ids[definition.binding] = database.uuid;
+        await initializeD1(database, definition.sql);
+      }
+      log('检查 R2 媒体存储桶名称…');
+      var bucketName = await ensureBucket();
     }
-    log('检查 R2 媒体存储桶名称…');
-    const previousBucket = previousBindings.r2_buckets?.MEDIA_BUCKET?.name;
-    const bucketName = await ensureBucket(previousBucket);
     log('配置 Pages Git 仓库、构建命令和运行时绑定…');
     await ensurePages(name, ids, bucketName);
     const deployment = await cf<Deployment>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments`, {
