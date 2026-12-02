@@ -6,7 +6,9 @@ type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
 type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }>; env_vars?: Record<string, { type?: string; value?: string } | null>; ai?: { binding?: string } };
 type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings } };
-type Deployment = { id?: string; url?: string };
+type Deployment = { id?: string; url?: string; latest_stage?: { name?: string; status?: string } };
+type DeploymentLog = { data?: { line: string; ts?: string }[]; total?: number };
+type DeploymentDetails = { id: string; url?: string; latest_stage?: { name?: string; status?: string }; stages?: { name?: string; status?: string }[] };
 
 type SourceRepo = { owner: string; repo: string; branch: string; url: string };
 const DEFAULT_SOURCE: SourceRepo = { owner: 'ziliudi', repo: 'bianxinblog', branch: 'main', url: 'https://github.com/ziliudi/bianxinblog' };
@@ -299,6 +301,60 @@ function deploymentConfig(ids: Record<string, string>, bucketName: string, jwtSe
   };
 }
 
+function wait(ms: number) { return new Promise((resolve) => window.setTimeout(resolve, ms)); }
+
+function analyzeBuildLogs(lines: string[]): string {
+  const patterns: [RegExp, string][] = [
+    [/npm error|ERR!|package\.json|command not found|missing script/i, '依赖安装或构建命令失败。请检查 package.json、构建脚本及依赖安装日志。'],
+    [/TS\d{4}|typescript|type error/i, 'TypeScript 类型检查失败。请根据日志中的文件路径和错误行修复源码。'],
+    [/cannot find module|module not found|failed to resolve|could not resolve/i, '构建时找不到模块或依赖。请检查 import 路径、文件大小写及依赖声明。'],
+    [/out of memory|heap out of memory|exceeded.*memory/i, '构建过程内存不足。请检查构建资源占用或优化构建过程。'],
+    [/permission denied|unauthorized|forbidden|authentication failed|not authorized/i, '仓库访问或 Cloudflare 授权失败。请检查 GitHub 仓库授权及 API Token 权限。'],
+    [/failed to fetch|could not resolve host|network|timeout/i, '构建期间网络请求失败或超时。请检查外部依赖源及网络请求。'],
+    [/wrangler.*error|binding.*not found|missing.*binding|环境变量.*缺失/i, 'Pages Functions 配置或资源绑定缺失。请核对环境变量、D1、R2 和 AI 绑定名称。'],
+  ];
+  for (const [pattern, explanation] of patterns) if (lines.some((line) => pattern.test(line))) return explanation;
+  const useful = lines.filter((line) => /error|failed|failure|exception|fatal/i.test(line)).slice(-4);
+  return useful.length ? `日志中发现以下错误线索：${useful.join('；')}` : 'Cloudflare 标记部署失败，但日志未返回可识别的错误详情。请打开 Cloudflare Pages 的该次部署日志查看完整上下文。';
+}
+
+async function waitForDeployment(name: string, deploymentId: string): Promise<DeploymentDetails> {
+  const path = `${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments/${encodeURIComponent(deploymentId)}`;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const details = await cf<DeploymentDetails>(path);
+    const stage = details.latest_stage;
+    log(`构建状态：${stage?.name || '等待中'} / ${stage?.status || '未知'}`);
+    if (stage?.status === 'failure' || stage?.status === 'canceled') return details;
+    if (stage?.status === 'success' && stage.name === 'deploy') return details;
+    await wait(5000);
+  }
+  throw new Error('等待部署结果超时（10 分钟）。请到 Cloudflare Pages → Deployments 查看该次构建是否仍在进行。');
+}
+
+async function showDeploymentFailure(name: string, deploymentId: string, details: DeploymentDetails) {
+  let lines: string[] = [];
+  try {
+    const logs = await cf<DeploymentLog>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments/${encodeURIComponent(deploymentId)}/history/logs`);
+    lines = (logs.data || []).map((item) => item.line).filter(Boolean);
+    for (const line of lines.slice(-30)) log(line, /error|failed|failure|fatal/i.test(line) ? 'error' : 'info');
+  } catch (error) {
+    log(`无法读取构建日志：${error instanceof Error ? error.message : String(error)}`, 'warn');
+  }
+  const diagnosis = analyzeBuildLogs(lines);
+  const stage = details.latest_stage?.name || '未知阶段';
+  const result = $('#result');
+  result.classList.remove('hidden');
+  const title = document.createElement('h3');
+  title.textContent = '部署失败';
+  const stageText = document.createElement('p');
+  stageText.textContent = `失败阶段：${stage}`;
+  const cause = document.createElement('p');
+  cause.textContent = `日志分析：${diagnosis}`;
+  result.append(title, stageText, cause);
+  $('#progress-state').textContent = '部署失败';
+  log(`部署失败原因分析：${diagnosis}`, 'error');
+}
+
 function generateSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = '';
@@ -430,12 +486,29 @@ async function runDeployment() {
       method: 'POST',
       body: JSON.stringify({ branch: selectedSource.branch }),
     });
-    log(`已触发 GitHub ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支构建。${deployment.id ? ` Deployment: ${deployment.id}` : ''}`, 'success');
-    $('#progress-state').textContent = '构建已触发';
+    if (!deployment.id) throw new Error('Cloudflare 已接收部署请求，但没有返回 Deployment ID，无法自动跟踪构建结果。请到 Pages → Deployments 查看状态。');
+    log(`已触发 GitHub ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支构建，开始跟踪构建日志。`, 'success');
+    $('#progress-state').textContent = '构建中';
+    const details = await waitForDeployment(name, deployment.id);
+    if (details.latest_stage?.status !== 'success' || details.latest_stage?.name !== 'deploy') {
+      await showDeploymentFailure(name, deployment.id, details);
+      return;
+    }
     const result = $('#result');
     result.classList.remove('hidden');
-    const siteUrl = deployment.url || `https://${name}.pages.dev`;
-    result.innerHTML = `<h3>已触发 Cloudflare Pages 构建</h3><p>Cloudflare 正在从 GitHub 的 ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支拉取源码并构建部署。请在 Deployments 页面查看最终状态。</p><a href="${siteUrl}" target="_blank" rel="noreferrer">打开部署站点 ↗</a><p class="muted">Workers AI 已配置为 AI 绑定。若 GitHub App 尚未授权访问仓库，请先完成授权。</p>`;
+    const siteUrl = `https://${name}.pages.dev`;
+    const heading = document.createElement('h3');
+    heading.textContent = '部署成功';
+    const link = document.createElement('a');
+    link.href = siteUrl;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    link.textContent = siteUrl;
+    const adminNote = document.createElement('p');
+    adminNote.textContent = '站点管理员说明：注册的第一个用户将自动成为站点超级管理员，请妥善保管首次注册账号。';
+    result.append(heading, link, adminNote);
+    $('#progress-state').textContent = '部署成功';
+    log(`部署成功，站点地址：${siteUrl}`, 'success');
     if (secretToShow) {
       const secretBox = document.createElement('section');
       secretBox.className = 'secret-reveal';
