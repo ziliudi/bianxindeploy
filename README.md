@@ -1,6 +1,6 @@
 # XinBlog Cloudflare 一键部署工具
 
-这是一个独立的 Cloudflare Pages 部署工具。输入 Cloudflare API Token 后，可验证账户、创建或复用 D1 / R2 资源、执行数据库初始化 SQL，并创建或更新 GitHub 集成的 Cloudflare Pages 项目。
+这是一个独立的 Cloudflare Pages 部署工具。输入 Cloudflare API Token 后，可验证账户、检查并复用所选 Pages 项目已绑定的 D1 / R2 资源；仅在新建项目或项目完全没有资源绑定时创建资源，并执行数据库初始化 SQL，并创建或更新 GitHub 集成的 Cloudflare Pages 项目。
 
 ## 源码仓库选择
 
@@ -45,7 +45,8 @@ Cloudflare Pages Git Integration 使用 Cloudflare 的 GitHub App。部署前必
 ## 资源与数据保护
 
 - 创建 D1 数据库或 R2 存储桶时，如果基础名称已被占用，工具会依次尝试追加数字后缀，例如 `myblog-posts`、`myblog-posts-1`、`myblog-posts-2`；带扩展名的文件名采用在扩展名前追加数字的规则，例如 `myblog-posts.db`、`myblog-posts-1.db`。
-- 同一个 Pages 项目再次部署时，工具会读取该项目现有的 D1 / R2 绑定并继续使用原资源，避免每次部署都创建新的编号资源。不同 Pages 项目则会为名称冲突创建独立编号资源。
+- 选择已有 Pages 项目时，工具先读取该项目的生产环境绑定。只要检测到已有 D1 或 R2 绑定，就进入“只复用、不新建”模式：复用博客所需的 `DB_CONFIG`、`DB_USERS`、`DB_POSTS` 和 `MEDIA_BUCKET`。若绑定不完整，或绑定的 D1 ID 在当前账户中不存在，会停止部署并提示补齐/修复绑定，不会擅自创建替代资源。
+- 只有新建 Pages 项目，或所选已有项目完全没有 D1、R2 绑定时，工具才会创建所需资源。不同 Pages 项目仍按名称冲突规则追加编号。
 - 工具目前创建的是 Cloudflare D1 数据库和 R2 存储桶，不会在 R2 中创建目录或文件；R2 对象键/目录结构由博客运行期间的媒体上传功能管理。
 - 初始化 SQL 采用所选源码仓库提供的脚本；不要将此工具当作生产数据库迁移工具。
 - 对已有数据库执行 SQL 前务必备份。
