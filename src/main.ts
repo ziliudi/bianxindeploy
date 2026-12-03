@@ -8,7 +8,7 @@ type Account = { id: string; name: string };
 type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
 type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }>; env_vars?: Record<string, { type?: string; value?: string } | null>; ai?: { binding?: string } };
-type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings } };
+type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings }; source?: { type?: 'github' | 'gitlab'; config?: Record<string, unknown> } };
 type Deployment = { id?: string; url?: string; latest_stage?: { name?: string; status?: string } };
 type DeploymentLog = { data?: { line: string; ts?: string }[]; total?: number };
 type DeploymentDetails = { id: string; url?: string; latest_stage?: { name?: string; status?: string }; stages?: { name?: string; status?: string }[] };
@@ -532,11 +532,43 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   return { deployment, tag, commit };
 }
 
+async function disableAutomaticGitDeployments(name: string) {
+  const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
+  const source = details.source;
+  if (!source?.type || !source.config) {
+    log('该 Pages 项目没有 Git 自动部署来源，保持 Direct Upload 模式。', 'success');
+    return;
+  }
+  const config = source.config;
+  if (config.deployments_enabled === false &&
+      config.production_deployments_enabled === false &&
+      config.preview_deployment_setting === 'none') {
+    log('已确认 Git 自动部署关闭，后续更新仅由管理员手动触发。', 'success');
+    return;
+  }
+  await cf(accountPath() + '/pages/projects/' + encodeURIComponent(name), {
+    method: 'PATCH',
+    body: JSON.stringify({
+      source: {
+        type: source.type,
+        config: {
+          ...config,
+          deployments_enabled: false,
+          production_deployments_enabled: false,
+          preview_deployment_setting: 'none',
+        },
+      },
+    }),
+  });
+  log('已关闭该项目的 Git 自动部署；源码更新只会提示管理员，不会自动上线。', 'success');
+}
+
 async function ensurePages(name: string, ids: Record<string, string>, bucketName: string, productionSecret?: string, previewSecret?: string) {
   const productionConfig = deploymentConfig(ids, bucketName, productionSecret);
   const previewConfig = deploymentConfig(ids, bucketName, previewSecret);
   const current = projects.find((project) => project.name === name);
   if (current) {
+    await disableAutomaticGitDeployments(name);
     await cf(accountPath() + '/pages/projects/' + encodeURIComponent(name), {
       method: 'PATCH',
       body: JSON.stringify({ deployment_configs: { production: productionConfig, preview: previewConfig } }),
@@ -630,6 +662,7 @@ async function runDeployment() {
       await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
     } else {
       log('更新模式已启用：跳过 D1/R2 创建、SQL 初始化和环境变量修改。', 'success');
+      await disableAutomaticGitDeployments(name);
     }
 
     const uploaded = await directUploadLatest(name);
