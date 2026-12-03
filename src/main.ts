@@ -418,6 +418,8 @@ function deploymentConfig(ids: Record<string, string>, bucketName: string, jwtSe
       DB_CONFIG: { id: ids.DB_CONFIG },
       DB_USERS: { id: ids.DB_USERS },
       DB_POSTS: { id: ids.DB_POSTS },
+      // Explicit null removes the obsolete binding from existing Pages projects.
+      DB_MEDIA: null,
     },
     r2_buckets: { MEDIA_BUCKET: { name: bucketName } },
     ...(jwtSecret ? { env_vars: { JWT_SECRET: { type: 'secret_text', value: jwtSecret } } } : {}),
