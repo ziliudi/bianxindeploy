@@ -1,6 +1,6 @@
 type PagesContext = { request: Request };
 
-const RELEASES_URL = 'https://api.github.com/repos/ziliudi/bianxinblog/releases?per_page=1';
+const RELEASES_URL = 'https://api.github.com/repos/ziliudi/bianxinblog/releases?per_page=5';
 const ASSET_NAME = 'bianxinblog-pages.zip';
 
 export async function onRequest({ request }: PagesContext): Promise<Response> {
