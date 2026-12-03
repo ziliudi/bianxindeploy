@@ -74,8 +74,8 @@ app.innerHTML = `
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
-        <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small>自动创建并初始化 SQL</small></div>
-        <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small id="resource-names-preview">项目名config.db · 项目名users.db · 项目名posts.db · 项目名media</small></div>
+        <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small id="resource-d1-preview">项目名config.db · 项目名users.db · 项目名posts.db</small></div>
+        <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small id="resource-bucket-preview">项目名media</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
       <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
@@ -102,10 +102,12 @@ const tokenInput = $('#token') as HTMLInputElement;
 const accountSelect = $('#account') as HTMLSelectElement;
 const projectInput = $('#project') as HTMLInputElement;
 const existingSelect = $('#existing') as HTMLSelectElement;
-const resourceNamesPreview = $('#resource-names-preview');
+const resourceD1Preview = $('#resource-d1-preview');
+const resourceBucketPreview = $('#resource-bucket-preview');
 function updateResourceNamesPreview() {
   const projectName = projectInput.value.trim() || '项目名';
-  resourceNamesPreview.textContent = [projectName + 'config.db', projectName + 'users.db', projectName + 'posts.db', projectName + 'media'].join(' · ');
+  resourceD1Preview.textContent = [projectName + 'config.db', projectName + 'users.db', projectName + 'posts.db'].join(' · ');
+  resourceBucketPreview.textContent = projectName + 'media';
 }
 updateResourceNamesPreview();
 const connectButton = $('#connect') as HTMLButtonElement;
