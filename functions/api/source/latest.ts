@@ -11,7 +11,6 @@ export async function onRequest({ request }: PagesContext): Promise<Response> {
   try {
     const releaseResponse = await fetch(RELEASES_URL, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BianXinDeploy' },
-      cf: { cacheTtl: 300, cacheEverything: true },
     });
     if (!releaseResponse.ok) {
       return Response.json({ error: 'Unable to read the latest BianXinBlog release.' }, { status: 502 });
