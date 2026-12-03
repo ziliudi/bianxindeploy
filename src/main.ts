@@ -83,7 +83,7 @@ app.innerHTML = `
       <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig、goodusers、goodposts 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
-      <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><span id="progress-state" class="state">执行中</span></div>
+      <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><div class="progress-actions"><button id="copy-logs" class="button secondary" type="button">复制部署日志</button><span id="progress-state" class="state">执行中</span></div></div>
       <div id="logs" class="logs" aria-live="polite"></div>
       <div id="result" class="result hidden"></div>
     </section>
@@ -130,16 +130,55 @@ if (requestedOwner && requestedRepo) {
 }
 $('#source-apply').addEventListener('click', () => { if (refreshSource()) log('已选择源码仓库：' + selectedSource.url + '（' + selectedSource.branch + '）', 'success'); });
 
-function log(message: string, kind: 'info' | 'success' | 'error' = 'info') {
+type LogEntry = { timestamp: string; kind: 'info' | 'success' | 'error' | 'warn'; message: string };
+const deploymentLogs: LogEntry[] = [];
+
+function log(message: string, kind: LogEntry['kind'] = 'info') {
+  const timestamp = new Date().toISOString();
+  deploymentLogs.push({ timestamp, kind, message });
   const row = document.createElement('div');
   row.className = `log ${kind}`;
   const time = document.createElement('time');
-  time.textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  time.textContent = new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false });
+  time.title = timestamp;
   const content = document.createElement('span');
   content.textContent = message;
   row.append(time, content);
   $('#logs').append(row);
   row.scrollIntoView({ block: 'nearest' });
+}
+
+async function copyDeploymentLogs() {
+  const header = [
+    'BianXinDeploy 部署诊断日志',
+    '导出时间：' + new Date().toISOString(),
+    '源码仓库：' + selectedSource.owner + '/' + selectedSource.repo,
+    '源码分支：' + selectedSource.branch,
+    'Pages 项目：' + (projectInput.value.trim() || existingSelect.value || '未选择'),
+    '模式：' + (updateMode ? '更新' : '首次部署'),
+    '----------------------------------------',
+  ];
+  const body = deploymentLogs.map((entry) =>
+    '[' + entry.timestamp + '] [' + entry.kind.toUpperCase() + '] ' + entry.message
+  );
+  const output = [...header, ...body].join('\\n');
+  try {
+    await navigator.clipboard.writeText(output);
+    const button = $('#copy-logs') as HTMLButtonElement;
+    const previous = button.textContent || '复制部署日志';
+    button.textContent = '已复制';
+    window.setTimeout(() => { button.textContent = previous; }, 1800);
+  } catch {
+    const textarea = document.createElement('textarea');
+    textarea.value = output;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    textarea.remove();
+    log(copied ? '部署日志已复制到剪贴板。' : '浏览器不允许自动复制，请检查剪贴板权限。', copied ? 'success' : 'error');
+  }
 }
 
 function refreshSource(): boolean {
@@ -243,7 +282,8 @@ async function verifyAndLoad() {
     token = '';
     setConnection(false, '验证失败');
     const message = error instanceof Error ? error.message : String(error);
-    log(message, 'error');
+    log('部署流程发生未捕获异常：' + message, 'error');
+    if (error instanceof Error && error.stack) log('异常堆栈：' + error.stack.split('\\n').slice(0, 6).join(' | '), 'error');
     alert(`连接失败：${message}`);
   } finally {
     connectButton.disabled = false;
@@ -379,7 +419,8 @@ async function waitForDeployment(name: string, deploymentId: string): Promise<De
   for (let attempt = 0; attempt < 120; attempt++) {
     const details = await cf<DeploymentDetails>(path);
     const stage = details.latest_stage;
-    log(`构建状态：${stage?.name || '等待中'} / ${stage?.status || '未知'}`);
+    log('部署状态轮询 ' + (attempt + 1) + '/120：阶段=' + (stage?.name || '等待中') + '；状态=' + (stage?.status || '未知') +
+      '；Deployment ID=' + deploymentId);
     if (stage?.status === 'failure' || stage?.status === 'canceled') return details;
     if (stage?.status === 'success' && stage.name === 'deploy') return details;
     await wait(5000);
@@ -486,18 +527,34 @@ function mimeType(path: string): string {
 async function directUploadLatest(name: string): Promise<{ deployment: Deployment; tag: string; commit: string }> {
   log('正在从 ' + selectedSource.owner + '/' + selectedSource.repo + ' 获取预构建文件…');
   const sourceParams = new URLSearchParams({ owner: selectedSource.owner, repo: selectedSource.repo, branch: selectedSource.branch });
+  log('请求发布包接口：GET /api/source/latest?' + sourceParams.toString());
   const archiveResponse = await fetch('/api/source/latest?' + sourceParams.toString(), { cache: 'no-store' });
+  log('发布包接口响应：HTTP ' + archiveResponse.status + ' ' + archiveResponse.statusText +
+    '；Content-Type=' + (archiveResponse.headers.get('content-type') || '未知') +
+    '；GitHub 状态=' + (archiveResponse.headers.get('X-BianXinBlog-Source-Status') || '未提供'));
   if (!archiveResponse.ok) {
     const detail = await archiveResponse.text().catch(() => '');
-    throw new Error('获取 ' + selectedSource.owner + '/' + selectedSource.repo + ' 发布包失败：' + (detail || ('HTTP ' + archiveResponse.status)));
+    let diagnostic = detail;
+    try {
+      const parsed = JSON.parse(detail) as { error?: string; githubStatus?: string; githubRequestId?: string; downloadStatus?: string };
+      diagnostic = parsed.error || detail;
+      if (parsed.githubStatus) diagnostic += '；GitHub HTTP=' + parsed.githubStatus;
+      if (parsed.githubRequestId) diagnostic += '；GitHub Request ID=' + parsed.githubRequestId;
+      if (parsed.downloadStatus) diagnostic += '；附件下载 HTTP=' + parsed.downloadStatus;
+    } catch { /* Keep raw response body for diagnostics. */ }
+    log('发布包获取失败，接口返回：' + (diagnostic || '无错误详情'), 'error');
+    throw new Error('获取 ' + selectedSource.owner + '/' + selectedSource.repo + ' 发布包失败：HTTP ' + archiveResponse.status + '；' + (diagnostic || '无错误详情'));
   }
   const tag = archiveResponse.headers.get('X-BianXinBlog-Release') || 'latest';
   const commit = archiveResponse.headers.get('X-BianXinBlog-Commit') || '';
   const zip = new Uint8Array(await archiveResponse.arrayBuffer());
+  log('发布包下载完成：版本=' + tag + '；大小=' + zip.byteLength + ' bytes；Commit=' + (commit || 'Release 未提供') +
+    '；缓存=' + (archiveResponse.headers.get('X-BianXinBlog-Release-Cache') || '未知'));
   if (!zip.length) throw new Error('所选仓库发布包为空，请稍后重试。');
 
-  log('已获取 ' + selectedSource.owner + '/' + selectedSource.repo + ' 发布包 ' + tag + '，正在解压并检查 Pages Worker…');
+  log('开始解压 ZIP，检查文件结构与 Pages Worker…');
   const unpacked = unzipSync(zip);
+  log('ZIP 解压成功，压缩包内共读取 ' + Object.keys(unpacked).length + ' 个条目。');
   const assets: { path: string; hash: string; base64: string; contentType: string }[] = [];
   let worker: Uint8Array | undefined;
   const special: Record<string, Uint8Array> = {};
@@ -518,15 +575,17 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   if (!assets.some((asset) => asset.path === '/index.html')) throw new Error('发布包缺少 index.html，已停止部署。');
   if (assets.length > 20000) throw new Error('发布包文件数量超过 Cloudflare Pages 的 20,000 个文件限制。');
 
-  log('文件检查通过，共 ' + assets.length + ' 个静态文件。正在获取 Pages 上传授权…');
+  log('文件结构检查通过：静态文件=' + assets.length + '；Worker=' + worker.byteLength + ' bytes；特殊配置文件=' + Object.keys(special).join(', '));
+  log('正在请求 Cloudflare Pages Direct Upload 上传授权：项目=' + name + '。');
   const uploadInfo = await cf<{ jwt: string }>(accountPath() + '/pages/projects/' + encodeURIComponent(name) + '/upload-token');
   if (!uploadInfo.jwt) throw new Error('Cloudflare 未返回 Direct Upload 上传授权。');
   const jwt = uploadInfo.jwt;
   const hashes = assets.map((asset) => asset.hash);
+  log('正在向 Cloudflare 查询文件哈希：总文件数=' + hashes.length + '。');
   const missing = new Set(await cfWithBearer<string[]>('/pages/assets/check-missing', jwt, {
     method: 'POST', body: JSON.stringify({ hashes }),
   }));
-  log('Cloudflare 需要上传 ' + missing.size + ' 个新文件，正在分批上传…');
+  log('Cloudflare 哈希检查完成：需要上传=' + missing.size + '；可复用=' + (assets.length - missing.size) + '。开始分批上传…');
 
   const uploadQueue = assets.filter((asset) => missing.has(asset.hash));
   let batch: typeof uploadQueue = [];
@@ -540,9 +599,10 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
       metadata: { contentType: asset.contentType },
       value: asset.base64,
     }));
+    log('正在上传批次：文件数=' + batch.length + '；请求体约=' + Math.round(batchCharacters / 1024) + ' KiB。');
     await cfWithBearer('/pages/assets/upload', jwt, { method: 'POST', body: JSON.stringify(payload) });
     uploadedCount += batch.length;
-    log('静态文件上传进度：' + uploadedCount + '/' + uploadQueue.length);
+    log('静态文件上传批次成功：' + uploadedCount + '/' + uploadQueue.length);
     batch = [];
     batchCharacters = 2;
   };
@@ -555,9 +615,11 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   }
   await flushBatch();
 
+  log('静态文件上传阶段完成，正在登记 ' + hashes.length + ' 个文件哈希。');
   await cfWithBearer('/pages/assets/upsert-hashes', jwt, {
     method: 'POST', body: JSON.stringify({ hashes }),
   });
+  log('文件哈希登记成功。', 'success');
 
   const manifest: Record<string, string> = {};
   for (const asset of assets) manifest[asset.path] = asset.hash;
@@ -574,10 +636,13 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
     if (special[key]) form.set(key, new Blob([toArrayBuffer(special[key])], { type: 'text/plain' }), key);
   }
 
-  log('静态文件已上传，正在创建 Cloudflare Pages Direct Upload 部署…');
+  log('正在读取 Pages 项目生产分支与运行时配置。');
+  log('静态文件与 Worker 已准备完成，正在创建 Cloudflare Pages Direct Upload 部署…');
   const deployment = await cf<Deployment>(accountPath() + '/pages/projects/' + encodeURIComponent(name) + '/deployments', {
     method: 'POST', body: form,
   });
+  log('Cloudflare 已接受 Direct Upload 请求：Deployment ID=' + (deployment.id || '未返回') +
+    '；URL=' + (deployment.url || '尚未提供') + '；阶段=' + (deployment.latest_stage?.name || '待查询') + '/' + (deployment.latest_stage?.status || '未知'), 'success');
   if (!deployment.id) throw new Error('Cloudflare 未返回 Deployment ID，无法跟踪部署状态。');
   return { deployment, tag, commit };
 }
@@ -669,6 +734,8 @@ async function runDeployment() {
   deployButton.disabled = true;
   $('#progress-panel').classList.remove('hidden');
   $('#logs').innerHTML = '';
+  deploymentLogs.length = 0;
+  log('部署任务开始。目标=' + name + '；账户 ID=' + selectedAccount + '；源码=' + selectedSource.owner + '/' + selectedSource.repo + '@' + selectedSource.branch + '；模式=' + (updateMode ? '更新' : '首次部署'));
   $('#result').classList.add('hidden');
   $('#progress-state').textContent = '执行中';
   try {
@@ -677,9 +744,14 @@ async function runDeployment() {
       let previousBindings: PagesRuntimeBindings = {};
       let previousPreviewBindings: PagesRuntimeBindings = {};
       if (currentProject) {
+        log('目标 Pages 项目已存在，正在读取生产/预览环境资源绑定。');
         const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
         previousBindings = details.deployment_configs?.production || {};
         previousPreviewBindings = details.deployment_configs?.preview || {};
+        log('现有资源绑定读取完成：生产 D1=' + Object.keys(previousBindings.d1_databases || {}).join(',') +
+          '；生产 R2=' + Object.keys(previousBindings.r2_buckets || {}).join(',') +
+          '；生产 JWT_SECRET=' + Boolean(previousBindings.env_vars?.JWT_SECRET) +
+          '；预览 JWT_SECRET=' + Boolean(previousPreviewBindings.env_vars?.JWT_SECRET));
       }
 
       const ids: Record<string, string> = {};
@@ -733,6 +805,7 @@ async function runDeployment() {
       await disableAutomaticGitDeployments(name);
     }
 
+    log('资源准备阶段完成，开始获取发布包并上传站点文件。');
     const uploaded = await directUploadLatest(name);
     log('已创建部署 ' + uploaded.deployment.id + '（' + uploaded.tag + '），正在检查上线状态…', 'success');
     $('#progress-state').textContent = '部署中';
