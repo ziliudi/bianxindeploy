@@ -80,7 +80,7 @@ app.innerHTML = `
       </div>
       <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig、goodusers、goodposts 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
+      <p class="hint">首次部署会逐项检查并复用现有 D1、R2 绑定；缺少的资源会按全新部署的命名规则自动创建，并绑定到 Pages。旧版 DB_MEDIA 媒体数据库会在移除绑定后删除，媒体文件统一存储在 R2。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig、goodusers、goodposts 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><div class="progress-actions"><button id="copy-logs" class="button secondary" type="button">复制部署日志</button><span id="progress-state" class="state">执行中</span></div></div>
@@ -367,6 +367,19 @@ async function initializeD1(database: D1Database, sqlFile: string) {
     body: JSON.stringify({ sql }),
   });
   log(`${database.name} 初始化 SQL 已执行`, 'success');
+}
+
+async function getD1ById(id: string): Promise<D1Database> {
+  const databases = await listAllD1();
+  const database = databases.find((item) => item.uuid === id);
+  if (!database) throw new Error(`D1 数据库 ID ${id} 在当前账户中不存在。`);
+  return database;
+}
+
+async function deleteObsoleteMediaDatabase(id: string) {
+  const database = await getD1ById(id);
+  await cf(`${accountPath()}/d1/database/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  log('已删除旧版媒体 D1 数据库 DB_MEDIA：' + database.name + '；媒体存储现由 R2 MEDIA_BUCKET 承担。', 'success');
 }
 
 async function ensureBucket(baseName: string): Promise<string> {
@@ -776,30 +789,39 @@ async function runDeployment() {
       const hasExistingResourceBindings =
         Object.keys(existingD1Bindings).length > 0 || Object.keys(existingR2Bindings).length > 0;
 
-      if (currentProject && hasExistingResourceBindings) {
-        log('检测到 Pages 项目已有资源绑定：优先复用现有资源，不创建新的 D1 或 R2。', 'success');
-        const missingD1 = DATABASES.filter((definition) => !existingD1Bindings[definition.binding]?.id);
-        const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
-        if (missingD1.length || !existingBucket) {
-          const missing = [...missingD1.map((item) => item.binding), ...(!existingBucket ? ['MEDIA_BUCKET'] : [])];
-          throw new Error('该 Pages 项目已有部分资源绑定，但缺少博客所需绑定：' + missing.join('、') + '。为避免擅自创建新资源，本次停止部署。');
-        }
-        for (const definition of databaseDefinitions) {
-          const database = await ensureD1(definition.name, existingD1Bindings[definition.binding].id);
+      const obsoleteMediaDatabaseIds = new Set<string>();
+      for (const definition of databaseDefinitions) {
+        const boundId = existingD1Bindings[definition.binding]?.id;
+        if (boundId) {
+          const database = await ensureD1(definition.name, boundId);
           ids[definition.binding] = database.uuid;
-          await initializeD1(database, definition.sql);
+          log('复用已绑定数据库 ' + definition.binding + '：' + database.name, 'success');
+        } else {
+          log('Pages 缺少 ' + definition.binding + ' 绑定，按全新部署命名规则创建：' + definition.name);
+          const database = await ensureD1(definition.name);
+          ids[definition.binding] = database.uuid;
+          log('新建数据库 ' + definition.binding + '：' + database.name, 'success');
         }
+        await initializeD1(await getD1ById(ids[definition.binding]), definition.sql);
+      }
+
+      const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
+      if (existingBucket) {
         bucketName = existingBucket;
         log('沿用已有 R2 存储桶：' + existingBucket, 'success');
       } else {
-        for (const definition of databaseDefinitions) {
-          log('检查数据库名称：' + definition.name);
-          const database = await ensureD1(definition.name);
-          ids[definition.binding] = database.uuid;
-          await initializeD1(database, definition.sql);
-        }
-        log('检查 R2 媒体存储桶名称…');
+        log('Pages 缺少 MEDIA_BUCKET 绑定，按全新部署命名规则创建：' + bucketBaseName);
         bucketName = await ensureBucket(bucketBaseName);
+      }
+
+      // DB_MEDIA is obsolete: media files are stored in R2 (MEDIA_BUCKET), not D1.
+      const obsoleteMediaDatabaseId = existingD1Bindings.DB_MEDIA?.id;
+      if (obsoleteMediaDatabaseId) obsoleteMediaDatabaseIds.add(obsoleteMediaDatabaseId);
+      const previewMediaDatabaseId = previousPreviewBindings.d1_databases?.DB_MEDIA?.id;
+      if (previewMediaDatabaseId) obsoleteMediaDatabaseIds.add(previewMediaDatabaseId);
+
+      if (hasExistingResourceBindings) {
+        log('已逐项检查现有绑定：存在的资源继续复用，缺失的资源自动创建；不会因部分绑定缺失而中止。', 'success');
       }
 
       const productionHasJwtSecret = Boolean(previousBindings.env_vars?.JWT_SECRET);
@@ -812,6 +834,9 @@ async function runDeployment() {
 
       log('配置 Pages 运行时绑定并创建 Direct Upload 项目…');
       await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
+      for (const obsoleteId of obsoleteMediaDatabaseIds) {
+        await deleteObsoleteMediaDatabase(obsoleteId);
+      }
     } else {
       log('更新模式已启用：跳过 D1/R2 创建、SQL 初始化和环境变量修改。', 'success');
       await verifyBlogProjectBindings(name);
