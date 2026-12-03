@@ -466,6 +466,7 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
     assets.push({ path: '/' + path, hash, base64, contentType: mimeType(path) });
   }
   if (!worker?.byteLength) throw new Error('发布包缺少根目录 _worker.js，已停止部署以免发布一个没有后端的博客。');
+  if (worker.byteLength > 25 * 1024 * 1024) throw new Error('Pages Worker 文件超过 Cloudflare 25 MiB 限制，已停止部署。');
   if (!assets.some((asset) => asset.path === '/index.html')) throw new Error('发布包缺少 index.html，已停止部署。');
   if (assets.length > 20000) throw new Error('发布包文件数量超过 Cloudflare Pages 的 20,000 个文件限制。');
 
