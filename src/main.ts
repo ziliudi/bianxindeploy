@@ -1,4 +1,7 @@
 import './style.css';
+import { unzipSync } from 'fflate';
+import { blake3 } from '@noble/hashes/blake3';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 
 type CFResult<T> = { success: boolean; result: T; errors?: { message: string }[] };
 type Account = { id: string; name: string };
@@ -12,7 +15,10 @@ type DeploymentDetails = { id: string; url?: string; latest_stage?: { name?: str
 
 type SourceRepo = { owner: string; repo: string; branch: string; url: string };
 const DEFAULT_SOURCE: SourceRepo = { owner: 'ziliudi', repo: 'bianxinblog', branch: 'main', url: 'https://github.com/ziliudi/bianxinblog' };
-let selectedSource: SourceRepo = DEFAULT_SOURCE;
+const selectedSource: SourceRepo = DEFAULT_SOURCE;
+const pageParams = new URLSearchParams(window.location.search);
+const updateMode = pageParams.get('mode') === 'update';
+const requestedProject = pageParams.get('project') || '';
 const API = '/api/cf';
 const BUCKET = 'xinblogmedia';
 const DATABASES = [
@@ -38,7 +44,7 @@ app.innerHTML = `
     <section class="hero">
       <div class="eyebrow">CLOUDFLARE · AUTOMATED DEPLOYMENT</div>
       <h1>把博客部署到<br><em>属于你的云端。</em></h1>
-      <p>连接 Cloudflare 账户，复用已有 Pages 资源绑定；仅在需要时创建 D1、R2，并从 GitHub 拉取源码构建部署。</p>
+      <p>连接 Cloudflare 账户，复用已有 Pages 资源绑定；获取 BianXinBlog 官方预构建发布包，并通过 Cloudflare Pages Direct Upload 部署。</p>
       <div class="repo-pill"><span class="github-icon">GH</span><span id="source-summary">github.com/ziliudi/bianxinblog</span><b>· main</b></div>
     </section>
     <section class="panel">
@@ -56,8 +62,8 @@ app.innerHTML = `
       <div id="account-wrap" class="hidden"><label class="field-label" for="account">Cloudflare 账户</label><select id="account"></select></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><div><span class="step">02</span><div><h2>部署配置</h2><p>选择或新建 Pages 项目</p></div></div><span class="tag">GitHub 自动构建</span></div>
-      <div class="source-choice"><span class="field-label">博客源码仓库</span><label><input type="radio" name="source-kind" value="default" checked /> 默认项目：<code>ziliudi/bianxinblog</code></label><label><input type="radio" name="source-kind" value="custom" /> 使用魔改版仓库（由你填写）</label><input id="custom-source" class="source-input hidden" type="url" placeholder="https://github.com/用户名/仓库名" autocomplete="url" spellcheck="false" /><p id="source-error" class="source-error hidden">请输入有效的 GitHub 仓库地址。</p><p class="hint">默认使用 Bianxinblog 主项目。选择魔改版时，工具会从你填写的仓库拉取源码及 db/*.sql 初始化文件。</p></div>
+      <div class="panel-head"><div><span class="step">02</span><div><h2>部署配置</h2><p>选择或新建 Pages 项目</p></div></div><span class="tag">预构建包 · Direct Upload</span></div>
+      <div class="source-choice"><span class="field-label">固定博客源码</span><label>官方项目：<code>ziliudi/bianxinblog</code></label><p class="hint">部署工具本身与博客源码是两个独立项目。本工具只获取 BianXinBlog 的发布包，不会把 BianXinDeploy 自身当作博客源码。</p></div>
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
@@ -65,9 +71,9 @@ app.innerHTML = `
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small>${BUCKET}</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
-      <div class="notice"><strong>首次连接 GitHub 的前提</strong><p>Cloudflare 账户必须已通过 Cloudflare Dashboard 的 Workers & Pages → Create application → Pages → Connect to Git，将 GitHub 账号授权并允许访问所选仓库。API Token 不能代替 GitHub App 授权。完成一次授权后，本工具即可通过 API 创建 Git 集成项目并触发 Cloudflare 拉取、构建。</p></div>
+      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从 BianXinBlog 官方发布页下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">选择已有 Pages 项目时，只要检测到已有 D1 或 R2 绑定，就只复用现有资源；若绑定不完整会停止部署，不会创建替代资源。仅在新建项目或已有项目完全没有资源绑定时创建资源。新资源名称冲突时会追加 -1、-2 等数字。不会删除现有资源，执行 SQL 前请备份数据库。</p>
+      <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><span id="progress-state" class="state">执行中</span></div>
@@ -84,6 +90,15 @@ app.innerHTML = `
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const currentYear = new Date().getFullYear();
+if (updateMode) {
+  $('.hero h1').innerHTML = '更新你的博客<br><em>由管理员决定何时部署。</em>';
+  $('.hero > p').textContent = '即将下载 BianXinBlog 官方最新发布包，并通过 Cloudflare Pages Direct Upload 更新所选博客。数据库、媒体文件和现有资源绑定将保留。';
+  $('.tag').textContent = '管理员手动更新';
+  $('.resource-grid').classList.add('hidden');
+  $('#project').setAttribute('placeholder', '选择需要更新的 Pages 项目');
+  if (requestedProject) (document.querySelector<HTMLInputElement>('#project')!).value = requestedProject;
+  deployButton.querySelector('span')!.textContent = '确认更新博客';
+}
 $('#copyright-years').textContent = currentYear === 2026 ? '2026' : `2026–${currentYear}`;
 const tokenInput = $('#token') as HTMLInputElement;
 const accountSelect = $('#account') as HTMLSelectElement;
@@ -104,40 +119,29 @@ function log(message: string, kind: 'info' | 'success' | 'error' = 'info') {
   row.scrollIntoView({ block: 'nearest' });
 }
 
-function parseGitHubRepoUrl(value: string): SourceRepo | null {
-  const match = value.trim().match(/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i);
-  if (!match || match[2] === '.' || match[2] === '..') return null;
-  return { owner: match[1], repo: match[2], branch: 'main', url: `https://github.com/${match[1]}/${match[2]}` };
-}
-
-function refreshSource(): boolean {
-  const kind = document.querySelector<HTMLInputElement>('input[name="source-kind"]:checked')?.value || 'default';
-  const input = $('#custom-source') as HTMLInputElement;
-  const error = $('#source-error');
-  if (kind === 'default') { selectedSource = DEFAULT_SOURCE; sourceValid = true; error.classList.add('hidden'); }
-  else { const parsed = parseGitHubRepoUrl(input.value); sourceValid = !!parsed; if (parsed) selectedSource = parsed; error.classList.toggle('hidden', sourceValid); }
-  $('#source-summary').textContent = selectedSource.url.replace('https://', '');
-  deployButton.disabled = !token || !selectedAccount || running || !sourceValid;
-  return sourceValid;
-}
+function refreshSource(): boolean { return true; }
 
 function setConnection(connected: boolean, label: string) {
   const state = $('#connection-state');
   state.textContent = label;
   state.className = `state ${connected ? 'connected' : ''}`;
-  deployButton.disabled = !connected || running || !selectedAccount || !sourceValid;
+  deployButton.disabled = !connected || running || !selectedAccount;
+}
+
+async function cfWithBearer<T>(path: string, bearer: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', 'Bearer ' + bearer);
+  if (!(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const response = await fetch(API + path, { ...init, headers });
+  const payload = (await response.json()) as CFResult<T>;
+  if (!response.ok || !payload.success) {
+    throw new Error(payload.errors?.map((item) => item.message).join('；') || 'Cloudflare API 请求失败（HTTP ' + response.status + '）');
+  }
+  return payload.result;
 }
 
 async function cf<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
-  });
-  const payload = (await response.json()) as CFResult<T>;
-  if (!response.ok || !payload.success) {
-    throw new Error(payload.errors?.map((item) => item.message).join('；') || `Cloudflare API 请求失败（HTTP ${response.status}）`);
-  }
-  return payload.result;
+  return cfWithBearer<T>(path, token, init);
 }
 
 function accountPath() {
@@ -159,6 +163,10 @@ async function listPages() {
     option.value = item.name;
     option.textContent = item.name;
     existingSelect.append(option);
+  }
+  if (requestedProject && projects.some((item) => item.name === requestedProject)) {
+    existingSelect.value = requestedProject;
+    projectInput.value = requestedProject;
   }
 }
 
@@ -398,154 +406,239 @@ function generateSecret(): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function mimeType(path: string): string {
+  const extension = path.split('.').pop()?.toLowerCase() || '';
+  const types: Record<string, string> = {
+    html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
+    js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
+    json: 'application/json; charset=utf-8', svg: 'image/svg+xml',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
+    gif: 'image/gif', ico: 'image/x-icon', woff: 'font/woff', woff2: 'font/woff2',
+    ttf: 'font/ttf', txt: 'text/plain; charset=utf-8', xml: 'application/xml',
+    wasm: 'application/wasm', mp3: 'audio/mpeg', mp4: 'video/mp4',
+  };
+  return types[extension] || 'application/octet-stream';
+}
+
+async function directUploadLatest(name: string): Promise<{ deployment: Deployment; tag: string; commit: string }> {
+  log('正在从 BianXinBlog 官方发布渠道获取预构建文件…');
+  const archiveResponse = await fetch('/api/source/latest', { cache: 'no-store' });
+  if (!archiveResponse.ok) {
+    const detail = await archiveResponse.text().catch(() => '');
+    throw new Error('获取 BianXinBlog 发布包失败：' + (detail || ('HTTP ' + archiveResponse.status)));
+  }
+  const tag = archiveResponse.headers.get('X-BianXinBlog-Release') || 'latest';
+  const commit = archiveResponse.headers.get('X-BianXinBlog-Commit') || '';
+  const zip = new Uint8Array(await archiveResponse.arrayBuffer());
+  if (!zip.length) throw new Error('官方发布包为空，请稍后重试。');
+
+  log('已获取发布包 ' + tag + '，正在解压并检查 Pages Worker…');
+  const unpacked = unzipSync(zip);
+  const assets: { path: string; hash: string; base64: string; contentType: string }[] = [];
+  let worker: Uint8Array | undefined;
+  const special: Record<string, Uint8Array> = {};
+  for (const [rawPath, bytes] of Object.entries(unpacked)) {
+    const path = rawPath.replace(/^\.\//, '').replace(/\\/g, '/');
+    if (!path || path.endsWith('/') || path.split('/').includes('..')) continue;
+    if (path === '_worker.js') { worker = bytes; continue; }
+    if (path === '_headers' || path === '_redirects' || path === '_routes.json') { special[path] = bytes; continue; }
+    if (path.split('/').some((part) => part === '.git' || part === 'node_modules' || part === '.wrangler') || path.endsWith('.DS_Store')) continue;
+    if (bytes.byteLength > 25 * 1024 * 1024) throw new Error('文件超过 Cloudflare Pages 单文件 25 MiB 限制：' + path);
+    const extension = path.split('.').pop() || '';
+    const base64 = bytesToBase64(bytes);
+    const hash = bytesToHex(blake3(utf8ToBytes(base64 + extension), { dkLen: 16 }));
+    assets.push({ path: '/' + path, hash, base64, contentType: mimeType(path) });
+  }
+  if (!worker?.byteLength) throw new Error('发布包缺少根目录 _worker.js，已停止部署以免发布一个没有后端的博客。');
+  if (!assets.some((asset) => asset.path === '/index.html')) throw new Error('发布包缺少 index.html，已停止部署。');
+  if (assets.length > 20000) throw new Error('发布包文件数量超过 Cloudflare Pages 的 20,000 个文件限制。');
+
+  log('文件检查通过，共 ' + assets.length + ' 个静态文件。正在获取 Pages 上传授权…');
+  const uploadInfo = await cf<{ jwt: string }>(accountPath() + '/pages/projects/' + encodeURIComponent(name) + '/upload-token');
+  if (!uploadInfo.jwt) throw new Error('Cloudflare 未返回 Direct Upload 上传授权。');
+  const jwt = uploadInfo.jwt;
+  const hashes = assets.map((asset) => asset.hash);
+  const missing = new Set(await cfWithBearer<string[]>('/pages/assets/check-missing', jwt, {
+    method: 'POST', body: JSON.stringify({ hashes }),
+  }));
+  log('Cloudflare 需要上传 ' + missing.size + ' 个新文件，正在分批上传…');
+
+  const uploadQueue = assets.filter((asset) => missing.has(asset.hash));
+  for (let offset = 0; offset < uploadQueue.length; offset += 12) {
+    const batch = uploadQueue.slice(offset, offset + 12);
+    const payload = batch.map((asset) => ({
+      base64: true,
+      key: asset.hash,
+      metadata: { contentType: asset.contentType },
+      value: asset.base64,
+    }));
+    await cfWithBearer('/pages/assets/upload', jwt, { method: 'POST', body: JSON.stringify(payload) });
+    log('静态文件上传进度：' + Math.min(offset + batch.length, uploadQueue.length) + '/' + uploadQueue.length);
+  }
+
+  await cfWithBearer('/pages/assets/upsert-hashes', jwt, {
+    method: 'POST', body: JSON.stringify({ hashes }),
+  });
+
+  const manifest: Record<string, string> = {};
+  for (const asset of assets) manifest[asset.path] = asset.hash;
+  const form = new FormData();
+  form.set('manifest', JSON.stringify(manifest));
+  form.set('branch', 'main');
+  form.set('commit_dirty', 'false');
+  if (commit) form.set('commit_hash', commit);
+  form.set('commit_message', 'Deploy BianXinBlog release ' + tag);
+  form.set('pages_build_output_dir', 'dist');
+  form.set('_worker.js', new Blob([worker], { type: 'application/javascript' }), '_worker.js');
+  for (const key of ['_headers', '_redirects', '_routes.json']) {
+    if (special[key]) form.set(key, new Blob([special[key]], { type: 'text/plain' }), key);
+  }
+
+  log('静态文件已上传，正在创建 Cloudflare Pages Direct Upload 部署…');
+  const deployment = await cf<Deployment>(accountPath() + '/pages/projects/' + encodeURIComponent(name) + '/deployments', {
+    method: 'POST', body: form,
+  });
+  if (!deployment.id) throw new Error('Cloudflare 未返回 Deployment ID，无法跟踪部署状态。');
+  return { deployment, tag, commit };
+}
+
 async function ensurePages(name: string, ids: Record<string, string>, bucketName: string, productionSecret?: string, previewSecret?: string) {
   const productionConfig = deploymentConfig(ids, bucketName, productionSecret);
   const previewConfig = deploymentConfig(ids, bucketName, previewSecret);
-  const gitSource = {
-    type: 'github',
-    config: {
-      owner: selectedSource.owner,
-      repo_name: selectedSource.repo,
-      production_branch: selectedSource.branch,
-      deployments_enabled: true,
-      production_deployments_enabled: true,
-      preview_deployment_setting: 'all',
-    },
-  };
-  const buildConfig = {
-    build_command: 'npm run build:pages',
-    destination_dir: 'dist',
-    root_dir: '/',
-    build_caching: true,
-  };
   const current = projects.find((project) => project.name === name);
   if (current) {
-    await cf(`${accountPath()}/pages/projects/${encodeURIComponent(name)}`, {
+    await cf(accountPath() + '/pages/projects/' + encodeURIComponent(name), {
       method: 'PATCH',
-      body: JSON.stringify({
-        source: gitSource,
-        build_config: buildConfig,
-        deployment_configs: { production: productionConfig, preview: previewConfig },
-      }),
+      body: JSON.stringify({ deployment_configs: { production: productionConfig, preview: previewConfig } }),
     });
-    log(`已更新 Pages 项目源码、构建配置与绑定：${name}`, 'success');
+    log('已保留 Pages 项目现有来源设置，仅更新运行时资源绑定：' + name, 'success');
   } else {
-    await cf(`${accountPath()}/pages/projects`, {
+    await cf(accountPath() + '/pages/projects', {
       method: 'POST',
       body: JSON.stringify({
         name,
-        production_branch: selectedSource.branch,
-        source: gitSource,
-        build_config: buildConfig,
+        production_branch: 'main',
         deployment_configs: { production: productionConfig, preview: previewConfig },
       }),
     });
-    log(`已创建 Git 集成 Pages 项目：${name}`, 'success');
+    log('已创建 Cloudflare Pages Direct Upload 项目：' + name, 'success');
   }
 }
 
+
 async function runDeployment() {
   const name = projectInput.value.trim() || existingSelect.value;
-  if (!name) return alert('请填写 Pages 项目名称');
+  if (!name) return alert('请填写或选择 Pages 项目名称');
   if (!/^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$|^[a-z0-9]$/.test(name)) return alert('Pages 项目名称仅允许小写字母、数字和连字符，且不能以连字符开头或结尾。');
   if (!selectedAccount || !token) return alert('请先连接 Cloudflare');
-  if (!refreshSource()) return alert('请填写有效的 GitHub 仓库地址（https://github.com/用户名/仓库名）。');
-  if (!confirm(`即将检查并复用 Pages 项目的 D1、R2 绑定；仅在没有现有绑定时创建资源，并配置 Pages 项目「${name}」。已有数据库会执行幂等初始化 SQL，继续吗？`)) return;
+  const currentProject = projects.find((project) => project.name === name);
+  if (updateMode && !currentProject) return alert('更新模式必须选择当前 Cloudflare 账户中已经存在的博客 Pages 项目。');
+  const prompt = updateMode
+    ? '即将从 ziliudi/bianxinblog 官方发布包更新「' + name + '」。本次只替换站点文件和 Worker，不执行 SQL，不修改或删除 D1、R2 数据及现有绑定。确认继续吗？'
+    : '即将从 ziliudi/bianxinblog 官方发布包部署「' + name + '」。工具将复用或创建博客所需 D1、R2 资源，并保留已有资源。首次初始化数据库前请确保数据已备份。继续吗？';
+  if (!confirm(prompt)) return;
 
   running = true;
   deployButton.disabled = true;
-  document.querySelectorAll<HTMLInputElement>('input[name="source-kind"], #custom-source').forEach((input) => { input.disabled = true; });
   $('#progress-panel').classList.remove('hidden');
   $('#logs').innerHTML = '';
   $('#result').classList.add('hidden');
   $('#progress-state').textContent = '执行中';
   try {
-    const currentProject = projects.find((project) => project.name === name);
-    let previousBindings: PagesRuntimeBindings = {};
-    let previousPreviewBindings: PagesRuntimeBindings = {};
-    if (currentProject) {
-      const details = await cf<PagesProjectDetails>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}`);
-      previousBindings = details.deployment_configs?.production || {};
-      previousPreviewBindings = details.deployment_configs?.preview || {};
-    }
-
-    const ids: Record<string, string> = {};
-    let bucketName: string;
-    const existingD1Bindings = previousBindings.d1_databases || {};
-    const existingR2Bindings = previousBindings.r2_buckets || {};
-    const hasExistingResourceBindings =
-      Object.keys(existingD1Bindings).length > 0 || Object.keys(existingR2Bindings).length > 0;
-
-    if (currentProject && hasExistingResourceBindings) {
-      log('检测到所选 Pages 项目已有资源绑定：优先复用现有资源，不创建新的 D1 或 R2。', 'success');
-
-      const missingD1 = DATABASES.filter((definition) => !existingD1Bindings[definition.binding]?.id);
-      const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
-      if (missingD1.length || !existingBucket) {
-        const missing = [
-          ...missingD1.map((item) => item.binding),
-          ...(!existingBucket ? ['MEDIA_BUCKET'] : []),
-        ];
-        throw new Error(`该 Pages 项目已有部分资源绑定，但缺少博客所需绑定：${missing.join('、')}。为避免擅自创建新资源，本次已停止部署；请先在 Cloudflare Pages 项目设置中补齐绑定。`);
+    let secretToShow: string | undefined;
+    if (!updateMode) {
+      let previousBindings: PagesRuntimeBindings = {};
+      let previousPreviewBindings: PagesRuntimeBindings = {};
+      if (currentProject) {
+        const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
+        previousBindings = details.deployment_configs?.production || {};
+        previousPreviewBindings = details.deployment_configs?.preview || {};
       }
 
-      for (const definition of DATABASES) {
-        const database = await ensureD1(definition.name, existingD1Bindings[definition.binding].id);
-        ids[definition.binding] = database.uuid;
-        await initializeD1(database, definition.sql);
+      const ids: Record<string, string> = {};
+      let bucketName: string;
+      const existingD1Bindings = previousBindings.d1_databases || {};
+      const existingR2Bindings = previousBindings.r2_buckets || {};
+      const hasExistingResourceBindings =
+        Object.keys(existingD1Bindings).length > 0 || Object.keys(existingR2Bindings).length > 0;
+
+      if (currentProject && hasExistingResourceBindings) {
+        log('检测到 Pages 项目已有资源绑定：优先复用现有资源，不创建新的 D1 或 R2。', 'success');
+        const missingD1 = DATABASES.filter((definition) => !existingD1Bindings[definition.binding]?.id);
+        const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
+        if (missingD1.length || !existingBucket) {
+          const missing = [...missingD1.map((item) => item.binding), ...(!existingBucket ? ['MEDIA_BUCKET'] : [])];
+          throw new Error('该 Pages 项目已有部分资源绑定，但缺少博客所需绑定：' + missing.join('、') + '。为避免擅自创建新资源，本次停止部署。');
+        }
+        for (const definition of DATABASES) {
+          const database = await ensureD1(definition.name, existingD1Bindings[definition.binding].id);
+          ids[definition.binding] = database.uuid;
+          await initializeD1(database, definition.sql);
+        }
+        bucketName = existingBucket;
+        log('沿用已有 R2 存储桶：' + existingBucket, 'success');
+      } else {
+        for (const definition of DATABASES) {
+          log('检查数据库名称：' + definition.name);
+          const database = await ensureD1(definition.name);
+          ids[definition.binding] = database.uuid;
+          await initializeD1(database, definition.sql);
+        }
+        log('检查 R2 媒体存储桶名称…');
+        bucketName = await ensureBucket();
       }
-      log(`沿用已有 R2 存储桶：${existingBucket}`, 'success');
-      bucketName = existingBucket;
+
+      const productionHasJwtSecret = Boolean(previousBindings.env_vars?.JWT_SECRET);
+      const previewHasJwtSecret = Boolean(previousPreviewBindings.env_vars?.JWT_SECRET);
+      const productionSecret = productionHasJwtSecret ? undefined : generateSecret();
+      const previewSecret = previewHasJwtSecret ? undefined : (productionSecret || generateSecret());
+      secretToShow = productionSecret || previewSecret;
+      if (secretToShow) log('自动生成并配置缺失的 JWT_SECRET 机密变量。', 'success');
+      else log('检测到生产与预览环境均已有 JWT_SECRET，保持原密钥不变。', 'success');
+
+      log('配置 Pages 运行时绑定并创建 Direct Upload 项目…');
+      await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
     } else {
-      for (const definition of DATABASES) {
-        log(`检查数据库名称：${definition.name}`);
-        const database = await ensureD1(definition.name);
-        ids[definition.binding] = database.uuid;
-        await initializeD1(database, definition.sql);
-      }
-      log('检查 R2 媒体存储桶名称…');
-      bucketName = await ensureBucket();
+      log('更新模式已启用：跳过 D1/R2 创建、SQL 初始化和环境变量修改。', 'success');
     }
-    const productionHasJwtSecret = Boolean(previousBindings.env_vars?.JWT_SECRET);
-    const previewHasJwtSecret = Boolean(previousPreviewBindings.env_vars?.JWT_SECRET);
-    const productionSecret = productionHasJwtSecret ? undefined : generateSecret();
-    const previewSecret = previewHasJwtSecret ? undefined : (productionSecret || generateSecret());
-    const secretToShow = productionSecret || previewSecret;
-    if (productionSecret || previewSecret) {
-      log('自动生成并配置缺失的 JWT_SECRET 机密变量（生产/预览环境）；不会要求手动输入。', 'success');
-    } else {
-      log('检测到生产与预览环境均已有 JWT_SECRET，保持原密钥不变。', 'success');
-    }
-    log('配置 Pages Git 仓库、构建命令和运行时绑定…');
-    await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
-    const deployment = await cf<Deployment>(`${accountPath()}/pages/projects/${encodeURIComponent(name)}/deployments`, {
-      method: 'POST',
-      body: JSON.stringify({ branch: selectedSource.branch }),
-    });
-    if (!deployment.id) throw new Error('Cloudflare 已接收部署请求，但没有返回 Deployment ID，无法自动跟踪构建结果。请到 Pages → Deployments 查看状态。');
-    log(`已触发 GitHub ${selectedSource.owner}/${selectedSource.repo} 的 ${selectedSource.branch} 分支构建，开始跟踪构建日志。`, 'success');
-    $('#progress-state').textContent = '构建中';
-    const details = await waitForDeployment(name, deployment.id);
+
+    const uploaded = await directUploadLatest(name);
+    log('已创建部署 ' + uploaded.deployment.id + '（' + uploaded.tag + '），正在检查上线状态…', 'success');
+    $('#progress-state').textContent = '部署中';
+    const details = await waitForDeployment(name, uploaded.deployment.id!);
     if (details.latest_stage?.status !== 'success' || details.latest_stage?.name !== 'deploy') {
-      await showDeploymentFailure(name, deployment.id, details);
+      await showDeploymentFailure(name, uploaded.deployment.id!, details);
       appendSecretPanel($('#result'), secretToShow);
       return;
     }
+
+    const siteUrl = 'https://' + name + '.pages.dev';
     const result = $('#result');
     result.classList.remove('hidden');
-    const siteUrl = `https://${name}.pages.dev`;
     const heading = document.createElement('h3');
-    heading.textContent = '部署成功';
+    heading.textContent = updateMode ? '博客更新成功' : '博客部署成功';
     const link = document.createElement('a');
     link.href = siteUrl;
     link.target = '_blank';
     link.rel = 'noreferrer';
     link.textContent = siteUrl;
-    const adminNote = document.createElement('p');
-    adminNote.textContent = '站点管理员说明：注册的第一个用户将自动成为站点超级管理员，请妥善保管首次注册账号。';
-    result.append(heading, link, adminNote);
+    const versionText = document.createElement('p');
+    versionText.textContent = '已部署版本：' + uploaded.tag;
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = '数据库、媒体存储和现有资源绑定均已保留。';
+    result.append(heading, link, versionText, note);
     $('#progress-state').textContent = '部署成功';
-    log(`部署成功，站点地址：${siteUrl}`, 'success');
+    log('部署成功，站点地址：' + siteUrl, 'success');
     appendSecretPanel(result, secretToShow);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -559,20 +652,14 @@ async function runDeployment() {
     cause.textContent = '失败原因：' + message;
     const note = document.createElement('p');
     note.className = 'muted';
-    note.textContent = '本次未能取得完整的 Pages 构建日志（可能在资源配置或触发构建前失败）。请根据上方错误信息检查配置；如果已有 Deployment ID，Cloudflare Pages 部署详情中可查看完整构建日志。';
+    note.textContent = '本次部署未完成。请根据上方错误信息检查配置。';
     result.append(heading, cause, note);
   } finally {
     running = false;
-    document.querySelectorAll<HTMLInputElement>('input[name="source-kind"], #custom-source').forEach((input) => { input.disabled = false; });
-    deployButton.disabled = !token || !selectedAccount || !sourceValid;
+    deployButton.disabled = !token || !selectedAccount;
   }
 }
 
-document.querySelectorAll<HTMLInputElement>('input[name="source-kind"]').forEach((radio) => radio.addEventListener('change', () => {
-  $('#custom-source').classList.toggle('hidden', radio.value !== 'custom' || !radio.checked);
-  refreshSource();
-}));
-$('#custom-source').addEventListener('input', refreshSource);
 connectButton.addEventListener('click', verifyAndLoad);
 accountSelect.addEventListener('change', async () => {
   selectedAccount = accountSelect.value;
@@ -590,7 +677,7 @@ existingSelect.addEventListener('change', () => {
 });
 projectInput.addEventListener('input', () => {
   if (existingSelect.value && projectInput.value !== existingSelect.value) existingSelect.value = '';
-  deployButton.disabled = !token || !selectedAccount || running || !sourceValid;
+  deployButton.disabled = !token || !selectedAccount || running;
 });
 deployButton.addEventListener('click', runDeployment);
 window.addEventListener('beforeunload', () => { token = ''; });
