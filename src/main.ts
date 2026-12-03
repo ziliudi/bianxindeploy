@@ -24,9 +24,9 @@ const requestedRepo = pageParams.get('repo') || '';
 const requestedBranch = pageParams.get('branch') || '';
 const API = '/api/cf';
 const DATABASES = [
-  { suffix: 'config.db', binding: 'DB_CONFIG', sql: 'config.sql' },
-  { suffix: 'users.db', binding: 'DB_USERS', sql: 'users.sql' },
-  { suffix: 'posts.db', binding: 'DB_POSTS', sql: 'posts.sql' },
+  { suffix: 'config', binding: 'DB_CONFIG', sql: 'config.sql' },
+  { suffix: 'users', binding: 'DB_USERS', sql: 'users.sql' },
+  { suffix: 'posts', binding: 'DB_POSTS', sql: 'posts.sql' },
 ] as const;
 
 let token = '';
@@ -74,13 +74,13 @@ app.innerHTML = `
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
-        <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small id="resource-d1-preview">项目名config.db · 项目名users.db · 项目名posts.db</small></div>
+        <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small id="resource-d1-preview">项目名config · 项目名users · 项目名posts</small></div>
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small id="resource-bucket-preview">项目名media</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
       <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig.db、goodusers.db、goodposts.db 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
+      <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig、goodusers、goodposts 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><span id="progress-state" class="state">执行中</span></div>
@@ -106,7 +106,7 @@ const resourceD1Preview = $('#resource-d1-preview');
 const resourceBucketPreview = $('#resource-bucket-preview');
 function updateResourceNamesPreview() {
   const projectName = projectInput.value.trim() || '项目名';
-  resourceD1Preview.textContent = [projectName + 'config.db', projectName + 'users.db', projectName + 'posts.db'].join(' · ');
+  resourceD1Preview.textContent = [projectName + 'config', projectName + 'users', projectName + 'posts'].join(' · ');
   resourceBucketPreview.textContent = projectName + 'media';
 }
 updateResourceNamesPreview();
