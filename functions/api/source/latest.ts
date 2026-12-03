@@ -63,8 +63,11 @@ export async function onRequest({ request }: PagesContext): Promise<Response> {
     }
 
     const finalUrl = archive.url || downloadUrl;
-    const tagMatch = finalUrl.match(/\\/releases\\/download\\/([^/]+)\\//);
-    const tag = tagMatch ? decodeURIComponent(tagMatch[1]) : 'latest';
+    const pathSegments = new URL(finalUrl).pathname.split('/');
+    const downloadIndex = pathSegments.indexOf('download');
+    const tag = downloadIndex >= 0 && pathSegments[downloadIndex + 1]
+      ? decodeURIComponent(pathSegments[downloadIndex + 1])
+      : 'latest';
     const headers = new Headers({
       'Content-Type': 'application/zip',
       'Content-Length': String(archiveBytes.byteLength),
