@@ -376,7 +376,7 @@ async function deleteObsoleteMediaDatabase(id: string) {
   const databases = await listAllD1();
   const database = databases.find((item) => item.uuid === id);
   if (!database) {
-    log('旧版 DB_MEDIA 绑定引用的 D1 数据库已不在当前账户中（ID：' + id + '）；跳过删除，不影响部署。', 'warning');
+    log('旧版 DB_MEDIA 绑定引用的 D1 数据库已不在当前账户中（ID：' + id + '）；跳过删除，不影响部署。', 'warn');
     return;
   }
   await cf(`${accountPath()}/d1/database/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -793,17 +793,18 @@ async function runDeployment() {
       const obsoleteMediaDatabaseIds = new Set<string>();
       for (const definition of databaseDefinitions) {
         const boundId = existingD1Bindings[definition.binding]?.id;
+        let database: D1Database;
         if (boundId) {
-          const database = await ensureD1(definition.name, boundId);
+          database = await ensureD1(definition.name, boundId);
           ids[definition.binding] = database.uuid;
           log('复用已绑定数据库 ' + definition.binding + '：' + database.name, 'success');
         } else {
           log('Pages 缺少 ' + definition.binding + ' 绑定，按全新部署命名规则创建：' + definition.name);
-          const database = await ensureD1(definition.name);
+          database = await ensureD1(definition.name);
           ids[definition.binding] = database.uuid;
           log('新建数据库 ' + definition.binding + '：' + database.name, 'success');
         }
-        await initializeD1(await getD1ById(ids[definition.binding]), definition.sql);
+        await initializeD1(database, definition.sql);
       }
 
       const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
