@@ -8,7 +8,7 @@ type Account = { id: string; name: string };
 type D1Database = { uuid: string; name: string };
 type PagesProject = { name: string };
 type PagesRuntimeBindings = { d1_databases?: Record<string, { id?: string }>; r2_buckets?: Record<string, { name?: string }>; env_vars?: Record<string, { type?: string; value?: string } | null>; ai?: { binding?: string } };
-type PagesProjectDetails = { deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings }; source?: { type?: 'github' | 'gitlab'; config?: Record<string, unknown> } };
+type PagesProjectDetails = { production_branch?: string; deployment_configs?: { production?: PagesRuntimeBindings; preview?: PagesRuntimeBindings }; source?: { type?: 'github' | 'gitlab'; config?: Record<string, unknown> } };
 type Deployment = { id?: string; url?: string; latest_stage?: { name?: string; status?: string } };
 type DeploymentLog = { data?: { line: string; ts?: string }[]; total?: number };
 type DeploymentDetails = { id: string; url?: string; latest_stage?: { name?: string; status?: string }; stages?: { name?: string; status?: string }[] };
@@ -521,7 +521,8 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   for (const asset of assets) manifest[asset.path] = asset.hash;
   const form = new FormData();
   form.set('manifest', JSON.stringify(manifest));
-  form.set('branch', 'main');
+  const projectDetails = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
+  form.set('branch', projectDetails.production_branch || 'main');
   form.set('commit_dirty', 'false');
   if (commit) form.set('commit_hash', commit);
   form.set('commit_message', 'Deploy BianXinBlog release ' + tag);
