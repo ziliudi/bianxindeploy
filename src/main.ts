@@ -218,11 +218,24 @@ async function cfWithBearer<T>(path: string, bearer: string, init: RequestInit =
   const headers = new Headers(init.headers);
   headers.set('Authorization', 'Bearer ' + bearer);
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const method = init.method || 'GET';
+  log('Cloudflare API 请求：' + method + ' ' + path);
   const response = await fetch(API + path, { ...init, headers });
-  const payload = (await response.json()) as CFResult<T>;
-  if (!response.ok || !payload.success) {
-    throw new Error(payload.errors?.map((item) => item.message).join('；') || 'Cloudflare API 请求失败（HTTP ' + response.status + '）');
+  const responseText = await response.text();
+  let payload: CFResult<T> | undefined;
+  try { payload = JSON.parse(responseText) as CFResult<T>; }
+  catch {
+    const preview = responseText.slice(0, 500).replace(/\\s+/g, ' ');
+    throw new Error('Cloudflare API 返回非 JSON 响应：' + method + ' ' + path + '；HTTP ' + response.status +
+      ' ' + response.statusText + '；Content-Type=' + (response.headers.get('content-type') || '未知') +
+      '；响应内容=' + (preview || '空响应'));
   }
+  if (!response.ok || !payload?.success) {
+    const detail = payload?.errors?.map((item) => item.message).join('；') || response.statusText || '无错误详情';
+    log('Cloudflare API 请求失败：' + method + ' ' + path + '；HTTP ' + response.status + '；' + detail, 'error');
+    throw new Error('Cloudflare API 请求失败：' + method + ' ' + path + '；HTTP ' + response.status + '；' + detail);
+  }
+  log('Cloudflare API 请求成功：' + method + ' ' + path + '；HTTP ' + response.status, 'success');
   return payload.result;
 }
 
@@ -877,5 +890,6 @@ projectInput.addEventListener('input', () => {
   deployButton.disabled = !token || !selectedAccount || running;
 });
 deployButton.addEventListener('click', runDeployment);
+$('#copy-logs').addEventListener('click', copyDeploymentLogs);
 window.addEventListener('beforeunload', () => { token = ''; });
 refreshSource();
