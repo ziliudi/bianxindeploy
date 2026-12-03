@@ -39,7 +39,7 @@ app.innerHTML = `
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="#"><span class="brand-mark">X</span><span>Bianxinblog <i>DEPLOY</i></span></a>
-      <span class="secure"><span></span> 浏览器本地执行 · Token 不会保存</span>
+      <span class="secure"><span></span> Token 仅临时使用 · 不会持久保存</span>
     </header>
     <section class="hero">
       <div class="eyebrow">CLOUDFLARE · AUTOMATED DEPLOYMENT</div>
@@ -51,7 +51,7 @@ app.innerHTML = `
       <div class="panel-head"><div><span class="step">01</span><div><h2>连接 Cloudflare</h2><p>使用具有所需账户权限的 API Token</p></div></div><span id="connection-state" class="state">未连接</span></div>
       <label class="field-label" for="token">Cloudflare API Token</label>
       <div class="token-row"><input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 Cloudflare API Token" /><button id="connect" class="button secondary">验证并读取账户</button></div>
-      <p class="hint">Token 仅保存在当前页面内存中；刷新或关闭页面即清除。不会写入 Cookie、LocalStorage 或发送到本工具服务器。</p>
+      <p class="hint">Token 仅保存在当前页面内存中；调用 Cloudflare API 时会经由本工具的无状态代理转发，不写入 Cookie 或 LocalStorage，也不会被持久化。刷新或关闭页面后即清除。</p>
       <div class="permission-box">
         <strong>Token 所需权限</strong>
         <div class="permission-grid">
