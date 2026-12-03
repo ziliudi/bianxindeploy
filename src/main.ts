@@ -146,7 +146,7 @@ function refreshSource(): boolean {
   }
   const owner = match[1];
   const repo = match[2].replace(/\.git$/i, '');
-  const branch = (branchInput.value.trim() || match[3] || 'main');
+  const branch = (match[3] || branchInput.value.trim() || 'main');
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(branch)) {
     alert('分支名称格式不正确。');
     return false;
