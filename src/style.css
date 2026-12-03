@@ -49,3 +49,7 @@ footer{text-align:center;color:#586981;font:10px "DM Mono",monospace;padding:23p
 .source-choice .project-row input{width:100%}
 .source-choice .project-row .button{flex-shrink:0}
 .source-choice .hint{margin-top:10px}
+
+.progress-actions{display:flex;align-items:center;gap:9px}
+.progress-actions .button{height:34px;padding:0 12px;font-size:10px;white-space:nowrap}
+@media(max-width:640px){.progress-actions{align-items:flex-end;flex-direction:column-reverse;gap:7px}.progress-actions .button{height:32px;padding:0 10px}}
