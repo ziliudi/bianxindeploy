@@ -10,81 +10,14 @@ const DATABASE_ID = '[a-f0-9-]{36}';
 const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
   { pattern: /^accounts$/, methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}type PagesContext = {
-  request: Request;
-  params: { path: string | string[] };
-};
-
-const ACCOUNT_ID = '[a-f0-9]{32}';
-const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
-const DATABASE_ID = '[a-f0-9-]{36}';
-
-const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
-  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
-  { pattern: /^accounts$/, methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-), methods: ['GET', 'PATCH'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/upload-tokentype PagesContext = {
-  request: Request;
-  params: { path: string | string[] };
-};
-
-const ACCOUNT_ID = '[a-f0-9]{32}';
-const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
-const DATABASE_ID = '[a-f0-9-]{36}';
-
-const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
-  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
-  { pattern: /^accounts$/, methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-), methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/deploymentstype PagesContext = {
-  request: Request;
-  params: { path: string | string[] };
-};
-
-const ACCOUNT_ID = '[a-f0-9]{32}';
-const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
-const DATABASE_ID = '[a-f0-9-]{36}';
-
-const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
-  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
-  { pattern: /^accounts$/, methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}type PagesContext = {
-  request: Request;
-  params: { path: string | string[] };
-};
-
-const ACCOUNT_ID = '[a-f0-9]{32}';
-const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
-const DATABASE_ID = '[a-f0-9-]{36}';
-
-const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
-  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
-  { pattern: /^accounts$/, methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-), methods: ['GET', 'PATCH'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/upload-tokentype PagesContext = {
-  request: Request;
-  params: { path: string | string[] };
-};
-
-const ACCOUNT_ID = '[a-f0-9]{32}';
-const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
-const DATABASE_ID = '[a-f0-9-]{36}';
-
-const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
-  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
-  { pattern: /^accounts$/, methods: ['GET'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-), methods: ['GET'] },
-), methods: ['POST'] },
-  { pattern: /^pages\\/assets\\/(check-missing|upload|upsert-hashes)$/, methods: ['POST'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/d1/database$`), methods: ['GET', 'POST'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/query$`), methods: ['POST'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/r2/buckets$`), methods: ['GET', 'POST'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/pages/projects$'), methods: ['GET', 'POST'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/pages/projects/' + PROJECT + '$'), methods: ['GET', 'PATCH'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/pages/projects/' + PROJECT + '/upload-token$'), methods: ['GET'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/pages/projects/' + PROJECT + '/deployments$'), methods: ['POST'] },
+  { pattern: /^pages\/assets\/(check-missing|upload|upsert-hashes)$/, methods: ['POST'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/d1/database$'), methods: ['GET', 'POST'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/d1/database/' + DATABASE_ID + '/query$'), methods: ['POST'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/r2/buckets$'), methods: ['GET', 'POST'] },
 ];
 
 export async function onRequest({ request, params }: PagesContext): Promise<Response> {
@@ -98,11 +31,11 @@ export async function onRequest({ request, params }: PagesContext): Promise<Resp
 
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ') || authorization.length < 20) {
-    return Response.json({ success: false, errors: [{ message: 'Cloudflare API Token is missing.' }] }, { status: 401 });
+    return Response.json({ success: false, errors: [{ message: 'Cloudflare API token is missing.' }] }, { status: 401 });
   }
 
   const url = new URL(request.url);
-  const upstreamUrl = new URL(`https://api.cloudflare.com/client/v4/${path}`);
+  const upstreamUrl = new URL('https://api.cloudflare.com/client/v4/' + path);
   upstreamUrl.search = url.search;
 
   const headers = new Headers({
