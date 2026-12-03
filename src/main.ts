@@ -408,6 +408,12 @@ function generateSecret(): string {
 }
 
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -513,9 +519,9 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   if (commit) form.set('commit_hash', commit);
   form.set('commit_message', 'Deploy BianXinBlog release ' + tag);
   form.set('pages_build_output_dir', 'dist');
-  form.set('_worker.js', new Blob([worker], { type: 'application/javascript' }), '_worker.js');
+  form.set('_worker.js', new Blob([toArrayBuffer(worker)], { type: 'application/javascript' }), '_worker.js');
   for (const key of ['_headers', '_redirects', '_routes.json']) {
-    if (special[key]) form.set(key, new Blob([special[key]], { type: 'text/plain' }), key);
+    if (special[key]) form.set(key, new Blob([toArrayBuffer(special[key])], { type: 'text/plain' }), key);
   }
 
   log('静态文件已上传，正在创建 Cloudflare Pages Direct Upload 部署…');
