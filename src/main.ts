@@ -90,6 +90,13 @@ app.innerHTML = `
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const currentYear = new Date().getFullYear();
+
+const tokenInput = $('#token') as HTMLInputElement;
+const accountSelect = $('#account') as HTMLSelectElement;
+const projectInput = $('#project') as HTMLInputElement;
+const existingSelect = $('#existing') as HTMLSelectElement;
+const connectButton = $('#connect') as HTMLButtonElement;
+const deployButton = $('#deploy') as HTMLButtonElement;
 if (updateMode) {
   $('.hero h1').innerHTML = '更新你的博客<br><em>由管理员决定何时部署。</em>';
   $('.hero > p').textContent = '即将下载 BianXinBlog 官方最新发布包，并通过 Cloudflare Pages Direct Upload 更新所选博客。数据库、媒体文件和现有资源绑定将保留。';
@@ -100,12 +107,6 @@ if (updateMode) {
   deployButton.querySelector('span')!.textContent = '确认更新博客';
 }
 $('#copyright-years').textContent = currentYear === 2026 ? '2026' : `2026–${currentYear}`;
-const tokenInput = $('#token') as HTMLInputElement;
-const accountSelect = $('#account') as HTMLSelectElement;
-const projectInput = $('#project') as HTMLInputElement;
-const existingSelect = $('#existing') as HTMLSelectElement;
-const connectButton = $('#connect') as HTMLButtonElement;
-const deployButton = $('#deploy') as HTMLButtonElement;
 
 function log(message: string, kind: 'info' | 'success' | 'error' = 'info') {
   const row = document.createElement('div');
@@ -473,8 +474,11 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   log('Cloudflare 需要上传 ' + missing.size + ' 个新文件，正在分批上传…');
 
   const uploadQueue = assets.filter((asset) => missing.has(asset.hash));
-  for (let offset = 0; offset < uploadQueue.length; offset += 12) {
-    const batch = uploadQueue.slice(offset, offset + 12);
+  let batch: typeof uploadQueue = [];
+  let batchCharacters = 2;
+  let uploadedCount = 0;
+  const flushBatch = async () => {
+    if (!batch.length) return;
     const payload = batch.map((asset) => ({
       base64: true,
       key: asset.hash,
@@ -482,10 +486,21 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
       value: asset.base64,
     }));
     await cfWithBearer('/pages/assets/upload', jwt, { method: 'POST', body: JSON.stringify(payload) });
-    log('静态文件上传进度：' + Math.min(offset + batch.length, uploadQueue.length) + '/' + uploadQueue.length);
+    uploadedCount += batch.length;
+    log('静态文件上传进度：' + uploadedCount + '/' + uploadQueue.length);
+    batch = [];
+    batchCharacters = 2;
+  };
+  for (const asset of uploadQueue) {
+    if (batch.length && (batch.length >= 500 || batchCharacters + asset.base64.length > 28 * 1024 * 1024)) {
+      await flushBatch();
+    }
+    batch.push(asset);
+    batchCharacters += asset.base64.length + 200;
   }
+  await flushBatch();
 
-  await cfWithBearer('/pages/assets/upsert-hashes', jwt, {
+  await cf('/pages/assets/upsert-hashes', {
     method: 'POST', body: JSON.stringify({ hashes }),
   });
 
