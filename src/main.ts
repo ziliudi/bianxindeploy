@@ -139,13 +139,13 @@ function refreshSource(): boolean {
   const urlInput = $('#source-url') as HTMLInputElement;
   const branchInput = $('#source-branch') as HTMLInputElement;
   const raw = urlInput.value.trim();
-  const match = raw.match(/^https?:\\/\\/github\\.com\\/([A-Za-z0-9_.-]+)\\/([A-Za-z0-9_.-]+?)(?:\\.git)?(?:\\/tree\\/([A-Za-z0-9_.-]+))?\\/?$/i);
+  const match = raw.match(/^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\.git)?(?:\/tree\/([A-Za-z0-9_.-]+))?\/?$/i);
   if (!match) {
     alert('请输入有效的 GitHub 仓库地址，例如 https://github.com/用户名/仓库名');
     return false;
   }
   const owner = match[1];
-  const repo = match[2].replace(/\\.git$/i, '');
+  const repo = match[2].replace(/\.git$/i, '');
   const branch = (branchInput.value.trim() || match[3] || 'main');
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(branch)) {
     alert('分支名称格式不正确。');
