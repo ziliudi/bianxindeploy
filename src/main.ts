@@ -539,6 +539,20 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   return { deployment, tag, commit };
 }
 
+async function verifyBlogProjectBindings(name: string) {
+  const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
+  const production = details.deployment_configs?.production || {};
+  const missing = DATABASES
+    .filter((definition) => !production.d1_databases?.[definition.binding]?.id)
+    .map((definition) => definition.binding);
+  if (!production.r2_buckets?.MEDIA_BUCKET?.name) missing.push('MEDIA_BUCKET');
+  if (!production.env_vars?.JWT_SECRET) missing.push('JWT_SECRET');
+  if (missing.length) {
+    throw new Error('所选 Pages 项目缺少 BianXinBlog 必需的生产绑定：' + missing.join('、') + '。为避免覆盖其他网站或发布后导致博客故障，已停止更新。请确认选择的是已部署的 BianXinBlog 项目。');
+  }
+  log('已确认目标 Pages 项目具备 BianXinBlog 所需的 D1、R2 和 JWT_SECRET 绑定。', 'success');
+}
+
 async function disableAutomaticGitDeployments(name: string) {
   const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
   const source = details.source;
@@ -669,6 +683,7 @@ async function runDeployment() {
       await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
     } else {
       log('更新模式已启用：跳过 D1/R2 创建、SQL 初始化和环境变量修改。', 'success');
+      await verifyBlogProjectBindings(name);
       await disableAutomaticGitDeployments(name);
     }
 
