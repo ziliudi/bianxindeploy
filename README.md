@@ -1,6 +1,6 @@
 # BianXinBlog Cloudflare Direct Upload 部署工具
 
-这是一个独立的 Cloudflare Pages 部署工具。它只负责部署 **BianXinBlog 博客项目**，不会把本部署工具仓库当成博客源码。
+这是一个独立的 Cloudflare Pages 部署工具。默认部署 **BianXinBlog**，同时允许管理员指定其他 GitHub 博客源码仓库。它不会把本部署工具仓库当成博客源码。
 
 - 部署工具源码：`ziliudi/bianxindeploy`
 - 博客源码：`ziliudi/bianxinblog`
@@ -14,7 +14,7 @@
 | `bianxindeploy` | Cloudflare 账户连接、D1/R2 资源配置、下载博客发布包、Direct Upload 部署 |
 | `bianxinblog` | 博客源码、版本检查、管理员更新提示、构建和发布预构建包 |
 
-部署工具固定从 `https://github.com/ziliudi/bianxinblog` 的 Releases 下载 `bianxinblog-pages.zip`。不提供自定义源码仓库入口，避免把部署工具自身误当成待部署博客。
+默认源码仓库为 `https://github.com/ziliudi/bianxinblog`。部署配置页面保留自定义 GitHub 仓库地址和分支入口；管理员可以选择其他公开仓库。工具从所选仓库的 GitHub Releases 下载 `bianxinblog-pages.zip`。为防止项目混淆，`ziliudi/bianxindeploy` 被明确禁止作为博客源码仓库。
 
 ## 首次部署
 
@@ -22,8 +22,9 @@
 2. 打开在线工具：[https://bianxindeploy.pages.dev](https://bianxindeploy.pages.dev)。
 3. 粘贴 Token，验证后选择 Cloudflare 账户。
 4. 输入新的 Pages 项目名称，或选择已有 Pages 项目。
-5. 点击「开始一键部署」。工具会复用或创建博客所需资源、配置运行时绑定，并下载 BianXinBlog 最新构建发布包。
-6. 工具通过 Cloudflare Pages Direct Upload 上传静态文件和根目录 `_worker.js`，然后跟踪部署结果。
+5. 在「博客源码 GitHub 仓库」中保留默认地址，或填写其他公开 GitHub 仓库及分支。点击「应用源码仓库」确认选择。
+6. 点击「开始一键部署」。工具会复用或创建博客所需资源、配置运行时绑定，并下载所选仓库最新的构建发布包。
+7. 工具通过 Cloudflare Pages Direct Upload 上传静态文件和根目录 `_worker.js`，然后跟踪部署结果。
 
 不需要将目标博客 Pages 项目连接到 GitHub，也不需要授权 Cloudflare GitHub App。BianXinBlog 的构建由博客源码仓库自己的 GitHub Actions 完成；Cloudflare 只接收构建后的发布包。
 
@@ -38,14 +39,14 @@
 
 ## 博客版本更新
 
-BianXinBlog 仓库的 `main` 分支有源码更新时，GitHub Actions 会构建并发布一个新的 Pages 部署包。博客后台会定期检查最新发布版本。
+默认 BianXinBlog 仓库的 `main` 分支有源码更新时，GitHub Actions 会构建并发布一个新的 Pages 部署包。博客后台会定期检查官方仓库的最新发布版本。自定义源码仓库的版本更新由其仓库自己的发布流程负责；管理员可在部署工具中填入对应仓库与分支，再手动部署其最新发布包。
 
 检测到新版本后，只向博客管理员显示提示；**不会自动部署**：
 
 1. 管理员登录博客后台，看到新版本提示。
 2. 点击「前往更新」，打开本部署工具的更新模式。
 3. 粘贴 Cloudflare API Token，选择目标 Cloudflare 账户和 Pages 项目。
-4. 管理员点击「确认更新博客」后，工具才下载官方发布包并开始 Direct Upload。
+4. 管理员确认源码仓库、分支和目标 Pages 项目无误后，点击「确认更新博客」，工具才下载所选仓库发布包并开始 Direct Upload。
 
 更新模式只替换博客静态文件和 Pages Worker：
 - 不执行 D1 初始化 SQL。
@@ -98,3 +99,20 @@ npm run build
 - 对已有数据库执行首次初始化 SQL 前务必备份，并确认目标 Pages 项目绑定正确。
 - 工具通过 Pages API 上传已构建的发布包；发布包必须包含 `index.html` 和根目录 `_worker.js`，缺少任一文件会在上传前停止。
 - Direct Upload 的资产文件由 Cloudflare Pages 管理；博客后端由 `_worker.js` 提供，不需要额外创建重复的独立 Worker。
+
+## 自定义源码仓库发布包要求
+
+自定义源码仓库必须是公开 GitHub 仓库，并自行构建和发布 Pages 部署包。部署工具不会在 Cloudflare Pages Function 中执行 `npm install` 或构建源码。
+
+每个自定义仓库需要在 GitHub Releases 中发布一个名为 `bianxinblog-pages.zip` 的附件。ZIP 解压后的根目录必须直接包含：
+
+- `index.html`
+- `_worker.js`（Cloudflare Pages Advanced Mode Worker）
+- 其他构建后的静态资源（例如 `assets/`）
+- 可选：`_headers`、`_redirects`、`_routes.json`
+
+如果项目需要初始化 D1 数据库，还应在仓库对应分支的 `db/config.sql`、`db/users.sql`、`db/posts.sql` 提供 SQL 文件；首次部署才会读取并执行这些文件。更新模式不会执行 SQL。
+
+GitHub Release 描述中建议包含一行 `Commit: <40位提交SHA>`，便于 Pages 部署记录追踪源码提交。Release 的目标分支应与部署工具中选择的分支一致。
+
+自定义仓库不需要向部署工具授予 GitHub 权限，但必须公开可读取。私有仓库目前不支持。
