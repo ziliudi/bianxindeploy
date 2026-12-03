@@ -47,7 +47,7 @@ app.innerHTML = `
     <section class="hero">
       <div class="eyebrow">CLOUDFLARE · AUTOMATED DEPLOYMENT</div>
       <h1>把博客部署到<br><em>属于你的云端。</em></h1>
-      <p>连接 Cloudflare 账户，复用已有 Pages 资源绑定；获取 BianXinBlog 官方预构建发布包，并通过 Cloudflare Pages Direct Upload 部署。</p>
+      <p>连接 Cloudflare 账户，复用已有 Pages 资源绑定；获取所选 GitHub 博客仓库的预构建发布包，并通过 Cloudflare Pages Direct Upload 部署。</p>
       <div class="repo-pill"><span class="github-icon">GH</span><span id="source-summary">github.com/ziliudi/bianxinblog</span><b id="source-branch-summary">· main</b></div>
     </section>
     <section class="panel">
@@ -79,7 +79,7 @@ app.innerHTML = `
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small>${BUCKET}</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
-      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从 BianXinBlog 官方发布页下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
+      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
       <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
     </section>
