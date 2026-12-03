@@ -543,7 +543,7 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
 async function verifyBlogProjectBindings(name: string) {
   const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
   const production = details.deployment_configs?.production || {};
-  const missing = DATABASES
+  const missing: string[] = DATABASES
     .filter((definition) => !production.d1_databases?.[definition.binding]?.id)
     .map((definition) => definition.binding);
   if (!production.r2_buckets?.MEDIA_BUCKET?.name) missing.push('MEDIA_BUCKET');
