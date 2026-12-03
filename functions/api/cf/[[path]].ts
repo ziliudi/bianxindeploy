@@ -19,7 +19,8 @@ const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
   { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/pages/projects/' + PROJECT + '/deployments/' + DEPLOYMENT_ID + '/history/logs$'), methods: ['GET'] },
   { pattern: /^pages\/assets\/(check-missing|upload|upsert-hashes)$/, methods: ['POST'] },
   { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/d1/database$'), methods: ['GET', 'POST'] },
-  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/d1/database/' + DATABASE_ID + '/query
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/d1/database/' + DATABASE_ID + '/query$'), methods: ['POST'] },
+  { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/d1/database/' + DATABASE_ID + '$'), methods: ['DELETE'] },
   { pattern: new RegExp('^accounts/' + ACCOUNT_ID + '/r2/buckets$'), methods: ['GET', 'POST'] },
 ];
 
