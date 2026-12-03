@@ -425,11 +425,11 @@ function bytesToBase64(bytes: Uint8Array): string {
 function fileExtension(path: string): string {
   const fileName = path.split('/').pop() || '';
   const dot = fileName.lastIndexOf('.');
-  return dot > 0 && dot < fileName.length - 1 ? fileName.slice(dot + 1).toLowerCase() : '';
+  return dot > 0 && dot < fileName.length - 1 ? fileName.slice(dot + 1) : '';
 }
 
 function mimeType(path: string): string {
-  const extension = fileExtension(path);
+  const extension = fileExtension(path).toLowerCase();
   const types: Record<string, string> = {
     html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
     js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
