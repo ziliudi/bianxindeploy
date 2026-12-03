@@ -422,8 +422,14 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function fileExtension(path: string): string {
+  const fileName = path.split('/').pop() || '';
+  const dot = fileName.lastIndexOf('.');
+  return dot > 0 && dot < fileName.length - 1 ? fileName.slice(dot + 1).toLowerCase() : '';
+}
+
 function mimeType(path: string): string {
-  const extension = path.split('.').pop()?.toLowerCase() || '';
+  const extension = fileExtension(path);
   const types: Record<string, string> = {
     html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
     js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8',
@@ -460,7 +466,7 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
     if (path === '_headers' || path === '_redirects' || path === '_routes.json') { special[path] = bytes; continue; }
     if (path.split('/').some((part) => part === '.git' || part === 'node_modules' || part === '.wrangler') || path.endsWith('.DS_Store')) continue;
     if (bytes.byteLength > 25 * 1024 * 1024) throw new Error('文件超过 Cloudflare Pages 单文件 25 MiB 限制：' + path);
-    const extension = path.split('.').pop() || '';
+    const extension = fileExtension(path);
     const base64 = bytesToBase64(bytes);
     const hash = bytesToHex(blake3(utf8ToBytes(base64 + extension), { dkLen: 16 }));
     assets.push({ path: '/' + path, hash, base64, contentType: mimeType(path) });
