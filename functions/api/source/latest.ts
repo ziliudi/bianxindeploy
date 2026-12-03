@@ -27,11 +27,27 @@ export async function onRequest({ request }: PagesContext): Promise<Response> {
   }
 
   try {
-    // Use GitHub's browser download redirect instead of the Releases REST API.
+    // Resolve the latest stable release through GitHub's web page, not its REST API.
     // This avoids the unauthenticated GitHub API rate limit entirely.
-    // GitHub resolves /releases/latest/download/<asset> to the latest stable release asset.
+    const releasePageUrl = 'https://github.com/' + encodeURIComponent(owner) + '/' +
+      encodeURIComponent(repo) + '/releases/latest';
+    const releasePage = await fetch(releasePageUrl, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'BianXinDeploy/1.0', Accept: 'text/html' },
+    });
+    if (!releasePage.ok) {
+      const body = await releasePage.text().catch(() => '');
+      return jsonError('无法读取 GitHub 最新正式版页面（HTTP ' + releasePage.status + '）：' + body.slice(0, 500),
+        releasePage.status === 404 ? 404 : 502);
+    }
+    const releasePath = new URL(releasePage.url || releasePageUrl).pathname.split('/');
+    const tagIndex = releasePath.indexOf('tag');
+    if (tagIndex < 0 || !releasePath[tagIndex + 1]) {
+      return jsonError('GitHub 没有返回可识别的最新正式版 Release。请确认仓库已发布非 Draft、非 Pre-release 的正式版。', 404);
+    }
+    const tag = decodeURIComponent(releasePath[tagIndex + 1]);
     const downloadUrl = 'https://github.com/' + encodeURIComponent(owner) + '/' +
-      encodeURIComponent(repo) + '/releases/latest/download/' + ASSET_NAME;
+      encodeURIComponent(repo) + '/releases/download/' + encodeURIComponent(tag) + '/' + ASSET_NAME;
     const archive = await fetch(downloadUrl, {
       redirect: 'follow',
       headers: {
@@ -43,11 +59,12 @@ export async function onRequest({ request }: PagesContext): Promise<Response> {
     if (!archive.ok || !archive.body) {
       const body = await archive.text().catch(() => '');
       const message = archive.status === 404
-        ? '仓库 ' + owner + '/' + repo + ' 没有可下载的最新正式版 Release 附件 ' + ASSET_NAME +
-          '。请确认已发布非 Draft、非 Pre-release 的正式版 Release，并上传同名 ZIP 附件。'
+        ? '已找到最新正式版 Release ' + tag + '，但没有同名附件 ' + ASSET_NAME +
+          '。请确认该 Release 已上传正确的 ZIP 构建包。'
         : '从 GitHub 下载 Release 附件失败（HTTP ' + archive.status + '）：' + body.slice(0, 800);
       return jsonError(message, archive.status === 404 ? 404 : 502, {
         downloadStatus: String(archive.status),
+        releaseTag: tag,
       });
     }
 
@@ -62,12 +79,6 @@ export async function onRequest({ request }: PagesContext): Promise<Response> {
         (archive.headers.get('content-type') || '未知') + '；响应开头：' + preview.slice(0, 160), 502);
     }
 
-    const finalUrl = archive.url || downloadUrl;
-    const pathSegments = new URL(finalUrl).pathname.split('/');
-    const downloadIndex = pathSegments.indexOf('download');
-    const tag = downloadIndex >= 0 && pathSegments[downloadIndex + 1]
-      ? decodeURIComponent(pathSegments[downloadIndex + 1])
-      : 'latest';
     const headers = new Headers({
       'Content-Type': 'application/zip',
       'Content-Length': String(archiveBytes.byteLength),
