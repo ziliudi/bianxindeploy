@@ -23,11 +23,10 @@ const requestedOwner = pageParams.get('owner') || '';
 const requestedRepo = pageParams.get('repo') || '';
 const requestedBranch = pageParams.get('branch') || '';
 const API = '/api/cf';
-const BUCKET = 'xinblogmedia';
 const DATABASES = [
-  { name: 'myblog-config', binding: 'DB_CONFIG', sql: 'config.sql' },
-  { name: 'myblog-users', binding: 'DB_USERS', sql: 'users.sql' },
-  { name: 'myblog-posts', binding: 'DB_POSTS', sql: 'posts.sql' },
+  { suffix: 'config.db', binding: 'DB_CONFIG', sql: 'config.sql' },
+  { suffix: 'users.db', binding: 'DB_USERS', sql: 'users.sql' },
+  { suffix: 'posts.db', binding: 'DB_POSTS', sql: 'posts.sql' },
 ] as const;
 
 let token = '';
@@ -76,7 +75,7 @@ app.innerHTML = `
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
         <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small>自动创建并初始化 SQL</small></div>
-        <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small>${BUCKET}</small></div>
+        <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small id="resource-names-preview">项目名config.db · 项目名users.db · 项目名posts.db · 项目名media</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
       <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
@@ -103,6 +102,12 @@ const tokenInput = $('#token') as HTMLInputElement;
 const accountSelect = $('#account') as HTMLSelectElement;
 const projectInput = $('#project') as HTMLInputElement;
 const existingSelect = $('#existing') as HTMLSelectElement;
+const resourceNamesPreview = $('#resource-names-preview');
+function updateResourceNamesPreview() {
+  const projectName = projectInput.value.trim() || '项目名';
+  resourceNamesPreview.textContent = [projectName + 'config.db', projectName + 'users.db', projectName + 'posts.db', projectName + 'media'].join(' · ');
+}
+updateResourceNamesPreview();
 const connectButton = $('#connect') as HTMLButtonElement;
 const deployButton = $('#deploy') as HTMLButtonElement;
 if (updateMode) {
@@ -309,17 +314,12 @@ async function initializeD1(database: D1Database, sqlFile: string) {
   log(`${database.name} 初始化 SQL 已执行`, 'success');
 }
 
-async function ensureBucket(existingBucketName?: string): Promise<string> {
+async function ensureBucket(baseName: string): Promise<string> {
   const result = await cf<{ buckets: { name: string }[] }>(`${accountPath()}/r2/buckets`);
   const buckets = result.buckets || [];
-  if (existingBucketName && buckets.some((bucket) => bucket.name === existingBucketName)) {
-    log(`沿用当前 Pages 项目的 R2 存储桶：${existingBucketName}`, 'success');
-    return existingBucketName;
-  }
-
   const occupied = new Set(buckets.map((bucket) => bucket.name));
   for (let index = 0; index < 1000; index++) {
-    const candidate = numberedName(BUCKET, index);
+    const candidate = numberedName(baseName, index);
     if (occupied.has(candidate)) continue;
     try {
       await cf(`${accountPath()}/r2/buckets`, {
@@ -337,7 +337,7 @@ async function ensureBucket(existingBucketName?: string): Promise<string> {
       throw error;
     }
   }
-  throw new Error(`无法为 R2 存储桶 ${BUCKET} 找到可用名称（已尝试 1000 个编号）。`);
+  throw new Error(`无法为 R2 存储桶 ${baseName} 找到可用名称（已尝试 1000 个编号）。`);
 }
 
 function deploymentConfig(ids: Record<string, string>, bucketName: string, jwtSecret?: string) {
@@ -681,6 +681,8 @@ async function runDeployment() {
       }
 
       const ids: Record<string, string> = {};
+      const databaseDefinitions = DATABASES.map((definition) => ({ ...definition, name: name + definition.suffix }));
+      const bucketBaseName = name + 'media';
       let bucketName: string;
       const existingD1Bindings = previousBindings.d1_databases || {};
       const existingR2Bindings = previousBindings.r2_buckets || {};
@@ -695,7 +697,7 @@ async function runDeployment() {
           const missing = [...missingD1.map((item) => item.binding), ...(!existingBucket ? ['MEDIA_BUCKET'] : [])];
           throw new Error('该 Pages 项目已有部分资源绑定，但缺少博客所需绑定：' + missing.join('、') + '。为避免擅自创建新资源，本次停止部署。');
         }
-        for (const definition of DATABASES) {
+        for (const definition of databaseDefinitions) {
           const database = await ensureD1(definition.name, existingD1Bindings[definition.binding].id);
           ids[definition.binding] = database.uuid;
           await initializeD1(database, definition.sql);
@@ -703,14 +705,14 @@ async function runDeployment() {
         bucketName = existingBucket;
         log('沿用已有 R2 存储桶：' + existingBucket, 'success');
       } else {
-        for (const definition of DATABASES) {
+        for (const definition of databaseDefinitions) {
           log('检查数据库名称：' + definition.name);
           const database = await ensureD1(definition.name);
           ids[definition.binding] = database.uuid;
           await initializeD1(database, definition.sql);
         }
         log('检查 R2 媒体存储桶名称…');
-        bucketName = await ensureBucket();
+        bucketName = await ensureBucket(bucketBaseName);
       }
 
       const productionHasJwtSecret = Boolean(previousBindings.env_vars?.JWT_SECRET);
@@ -792,9 +794,11 @@ accountSelect.addEventListener('change', async () => {
 });
 existingSelect.addEventListener('change', () => {
   if (existingSelect.value) projectInput.value = existingSelect.value;
+  updateResourceNamesPreview();
 });
 projectInput.addEventListener('input', () => {
   if (existingSelect.value && projectInput.value !== existingSelect.value) existingSelect.value = '';
+  updateResourceNamesPreview();
   deployButton.disabled = !token || !selectedAccount || running;
 });
 deployButton.addEventListener('click', runDeployment);
