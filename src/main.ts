@@ -57,9 +57,9 @@ app.innerHTML = `
       <div class="permission-box">
         <strong>Token 所需权限</strong>
         <div class="permission-grid">
-          <span>Pages · Read + Write</span><span>D1 · Read + Edit/Write</span><span>Workers R2 Storage · Read + Write</span><span>Account Settings · Read</span><span>Memberships · Read</span>
+          <span>Pages · Read + Write</span><span>D1 · Read + Edit/Write</span><span>Workers Scripts · Read + Write</span><span>Workers R2 Storage · Read + Write</span><span>Account Settings · Read</span>
         </div>
-        <p>请将账户资源范围限定为需要部署的 Cloudflare 账户。博客 Worker 随 Pages Direct Upload 一起发布，不会创建独立 Worker，因此不需要额外授予 Workers Scripts 权限。</p>
+        <p>请将账户资源范围限定为需要部署的 Cloudflare 账户。按部署工具所需权限配置 Pages、D1、Workers Scripts、R2 和账户设置权限。</p>
       </div>
       <div id="account-wrap" class="hidden"><label class="field-label" for="account">Cloudflare 账户</label><select id="account"></select></div>
     </section>
