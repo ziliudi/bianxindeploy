@@ -15,10 +15,13 @@ type DeploymentDetails = { id: string; url?: string; latest_stage?: { name?: str
 
 type SourceRepo = { owner: string; repo: string; branch: string; url: string };
 const DEFAULT_SOURCE: SourceRepo = { owner: 'ziliudi', repo: 'bianxinblog', branch: 'main', url: 'https://github.com/ziliudi/bianxinblog' };
-const selectedSource: SourceRepo = DEFAULT_SOURCE;
+let selectedSource: SourceRepo = { ...DEFAULT_SOURCE };
 const pageParams = new URLSearchParams(window.location.search);
 const updateMode = pageParams.get('mode') === 'update';
 const requestedProject = pageParams.get('project') || '';
+const requestedOwner = pageParams.get('owner') || '';
+const requestedRepo = pageParams.get('repo') || '';
+const requestedBranch = pageParams.get('branch') || '';
 const API = '/api/cf';
 const BUCKET = 'xinblogmedia';
 const DATABASES = [
@@ -45,7 +48,7 @@ app.innerHTML = `
       <div class="eyebrow">CLOUDFLARE · AUTOMATED DEPLOYMENT</div>
       <h1>把博客部署到<br><em>属于你的云端。</em></h1>
       <p>连接 Cloudflare 账户，复用已有 Pages 资源绑定；获取 BianXinBlog 官方预构建发布包，并通过 Cloudflare Pages Direct Upload 部署。</p>
-      <div class="repo-pill"><span class="github-icon">GH</span><span id="source-summary">github.com/ziliudi/bianxinblog</span><b>· main</b></div>
+      <div class="repo-pill"><span class="github-icon">GH</span><span id="source-summary">github.com/ziliudi/bianxinblog</span><b id="source-branch-summary">· main</b></div>
     </section>
     <section class="panel">
       <div class="panel-head"><div><span class="step">01</span><div><h2>连接 Cloudflare</h2><p>使用具有所需账户权限的 API Token</p></div></div><span id="connection-state" class="state">未连接</span></div>
@@ -63,7 +66,12 @@ app.innerHTML = `
     </section>
     <section class="panel">
       <div class="panel-head"><div><span class="step">02</span><div><h2>部署配置</h2><p>选择或新建 Pages 项目</p></div></div><span class="tag">预构建包 · Direct Upload</span></div>
-      <div class="source-choice"><span class="field-label">固定博客源码</span><label>官方项目：<code>ziliudi/bianxinblog</code></label><p class="hint">部署工具本身与博客源码是两个独立项目。本工具只获取 BianXinBlog 的发布包，不会把 BianXinDeploy 自身当作博客源码。</p></div>
+      <div class="source-choice">
+        <label class="field-label" for="source-url">博客源码 GitHub 仓库</label>
+        <input id="source-url" type="url" spellcheck="false" placeholder="https://github.com/用户名/仓库名" value="https://github.com/ziliudi/bianxinblog" />
+        <div class="project-row"><div><label class="field-label" for="source-branch">源码分支</label><input id="source-branch" maxlength="100" spellcheck="false" value="main" placeholder="main" /></div><button id="source-apply" class="button secondary" type="button">应用源码仓库</button></div>
+        <p class="hint">默认使用官方 BianXinBlog。你也可以填写自己的 GitHub 仓库。部署工具只负责下载所选博客仓库的发布包，不会将 BianXinDeploy 自身当作博客源码。自定义仓库需发布符合下方说明的构建包。</p>
+      </div>
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
@@ -108,6 +116,13 @@ if (updateMode) {
 }
 $('#copyright-years').textContent = currentYear === 2026 ? '2026' : `2026–${currentYear}`;
 
+if (requestedOwner && requestedRepo) {
+  ($('#source-url') as HTMLInputElement).value = 'https://github.com/' + requestedOwner + '/' + requestedRepo;
+  ($('#source-branch') as HTMLInputElement).value = requestedBranch || 'main';
+  refreshSource();
+}
+$('#source-apply').addEventListener('click', () => { if (refreshSource()) log('已选择源码仓库：' + selectedSource.url + '（' + selectedSource.branch + '）', 'success'); });
+
 function log(message: string, kind: 'info' | 'success' | 'error' = 'info') {
   const row = document.createElement('div');
   row.className = `log ${kind}`;
@@ -120,7 +135,31 @@ function log(message: string, kind: 'info' | 'success' | 'error' = 'info') {
   row.scrollIntoView({ block: 'nearest' });
 }
 
-function refreshSource(): boolean { return true; }
+function refreshSource(): boolean {
+  const urlInput = $('#source-url') as HTMLInputElement;
+  const branchInput = $('#source-branch') as HTMLInputElement;
+  const raw = urlInput.value.trim();
+  const match = raw.match(/^https?:\\/\\/github\\.com\\/([A-Za-z0-9_.-]+)\\/([A-Za-z0-9_.-]+?)(?:\\.git)?(?:\\/tree\\/([A-Za-z0-9_.-]+))?\\/?$/i);
+  if (!match) {
+    alert('请输入有效的 GitHub 仓库地址，例如 https://github.com/用户名/仓库名');
+    return false;
+  }
+  const owner = match[1];
+  const repo = match[2].replace(/\\.git$/i, '');
+  const branch = (branchInput.value.trim() || match[3] || 'main');
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(branch)) {
+    alert('分支名称格式不正确。');
+    return false;
+  }
+  if (owner.toLowerCase() === 'ziliudi' && repo.toLowerCase() === 'bianxindeploy') {
+    alert('不能将 BianXinDeploy 部署工具仓库作为博客源码。请填写 BianXinBlog 或其他博客项目仓库。');
+    return false;
+  }
+  selectedSource = { owner, repo, branch, url: 'https://github.com/' + owner + '/' + repo };
+  $('#source-summary').textContent = owner + '/' + repo;
+  $('#source-branch-summary').textContent = '· ' + branch;
+  return true;
+}
 
 function setConnection(connected: boolean, label: string) {
   const state = $('#connection-state');
@@ -443,18 +482,19 @@ function mimeType(path: string): string {
 }
 
 async function directUploadLatest(name: string): Promise<{ deployment: Deployment; tag: string; commit: string }> {
-  log('正在从 BianXinBlog 官方发布渠道获取预构建文件…');
-  const archiveResponse = await fetch('/api/source/latest', { cache: 'no-store' });
+  log('正在从 ' + selectedSource.owner + '/' + selectedSource.repo + ' 获取预构建文件…');
+  const sourceParams = new URLSearchParams({ owner: selectedSource.owner, repo: selectedSource.repo, branch: selectedSource.branch });
+  const archiveResponse = await fetch('/api/source/latest?' + sourceParams.toString(), { cache: 'no-store' });
   if (!archiveResponse.ok) {
     const detail = await archiveResponse.text().catch(() => '');
-    throw new Error('获取 BianXinBlog 发布包失败：' + (detail || ('HTTP ' + archiveResponse.status)));
+    throw new Error('获取 ' + selectedSource.owner + '/' + selectedSource.repo + ' 发布包失败：' + (detail || ('HTTP ' + archiveResponse.status)));
   }
   const tag = archiveResponse.headers.get('X-BianXinBlog-Release') || 'latest';
   const commit = archiveResponse.headers.get('X-BianXinBlog-Commit') || '';
   const zip = new Uint8Array(await archiveResponse.arrayBuffer());
-  if (!zip.length) throw new Error('官方发布包为空，请稍后重试。');
+  if (!zip.length) throw new Error('所选仓库发布包为空，请稍后重试。');
 
-  log('已获取发布包 ' + tag + '，正在解压并检查 Pages Worker…');
+  log('已获取 ' + selectedSource.owner + '/' + selectedSource.repo + ' 发布包 ' + tag + '，正在解压并检查 Pages Worker…');
   const unpacked = unzipSync(zip);
   const assets: { path: string; hash: string; base64: string; contentType: string }[] = [];
   let worker: Uint8Array | undefined;
@@ -525,7 +565,7 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   form.set('branch', projectDetails.production_branch || 'main');
   form.set('commit_dirty', 'false');
   if (commit) form.set('commit_hash', commit);
-  form.set('commit_message', 'Deploy BianXinBlog release ' + tag);
+  form.set('commit_message', 'Deploy ' + selectedSource.owner + '/' + selectedSource.repo + ' release ' + tag);
   form.set('pages_build_output_dir', 'dist');
   form.set('_worker.js', new Blob([toArrayBuffer(worker)], { type: 'application/javascript' }), '_worker.js');
   for (const key of ['_headers', '_redirects', '_routes.json']) {
@@ -615,11 +655,12 @@ async function runDeployment() {
   if (!name) return alert('请填写或选择 Pages 项目名称');
   if (!/^[a-z0-9][a-z0-9-]{0,57}[a-z0-9]$|^[a-z0-9]$/.test(name)) return alert('Pages 项目名称仅允许小写字母、数字和连字符，且不能以连字符开头或结尾。');
   if (!selectedAccount || !token) return alert('请先连接 Cloudflare');
+  if (!refreshSource()) return;
   const currentProject = projects.find((project) => project.name === name);
   if (updateMode && !currentProject) return alert('更新模式必须选择当前 Cloudflare 账户中已经存在的博客 Pages 项目。');
   const prompt = updateMode
-    ? '即将从 ziliudi/bianxinblog 官方发布包更新「' + name + '」。本次只替换站点文件和 Worker，不执行 SQL，不修改或删除 D1、R2 数据及现有绑定。确认继续吗？'
-    : '即将从 ziliudi/bianxinblog 官方发布包部署「' + name + '」。工具将复用或创建博客所需 D1、R2 资源，并保留已有资源。首次初始化数据库前请确保数据已备份。继续吗？';
+    ? '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包更新「' + name + '」。本次只替换站点文件和 Worker，不执行 SQL，不修改或删除 D1、R2 数据及现有绑定。确认继续吗？'
+    : '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包部署「' + name + '」。工具将复用或创建博客所需 D1、R2 资源，并保留已有资源。首次初始化数据库前请确保数据已备份。继续吗？';
   if (!confirm(prompt)) return;
 
   running = true;
