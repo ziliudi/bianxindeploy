@@ -11,8 +11,77 @@ const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
   { pattern: /^accounts$/, methods: ['GET'] },
   { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}$`), methods: ['GET', 'PATCH'] },
-  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/deployments$`), methods: ['POST'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}type PagesContext = {
+  request: Request;
+  params: { path: string | string[] };
+};
+
+const ACCOUNT_ID = '[a-f0-9]{32}';
+const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
+const DATABASE_ID = '[a-f0-9-]{36}';
+
+const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
+  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
+  { pattern: /^accounts$/, methods: ['GET'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
+), methods: ['GET', 'PATCH'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/upload-tokentype PagesContext = {
+  request: Request;
+  params: { path: string | string[] };
+};
+
+const ACCOUNT_ID = '[a-f0-9]{32}';
+const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
+const DATABASE_ID = '[a-f0-9-]{36}';
+
+const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
+  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
+  { pattern: /^accounts$/, methods: ['GET'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
+), methods: ['GET'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/deploymentstype PagesContext = {
+  request: Request;
+  params: { path: string | string[] };
+};
+
+const ACCOUNT_ID = '[a-f0-9]{32}';
+const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
+const DATABASE_ID = '[a-f0-9-]{36}';
+
+const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
+  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
+  { pattern: /^accounts$/, methods: ['GET'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}type PagesContext = {
+  request: Request;
+  params: { path: string | string[] };
+};
+
+const ACCOUNT_ID = '[a-f0-9]{32}';
+const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
+const DATABASE_ID = '[a-f0-9-]{36}';
+
+const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
+  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
+  { pattern: /^accounts$/, methods: ['GET'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
+), methods: ['GET', 'PATCH'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects/${PROJECT}/upload-tokentype PagesContext = {
+  request: Request;
+  params: { path: string | string[] };
+};
+
+const ACCOUNT_ID = '[a-f0-9]{32}';
+const PROJECT = '[a-z0-9][a-z0-9-]{0,57}';
+const DATABASE_ID = '[a-f0-9-]{36}';
+
+const allowedRoutes: { pattern: RegExp; methods: string[] }[] = [
+  { pattern: /^user\/tokens\/verify$/, methods: ['GET'] },
+  { pattern: /^accounts$/, methods: ['GET'] },
+  { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/pages/projects$`), methods: ['GET', 'POST'] },
+), methods: ['GET'] },
+), methods: ['POST'] },
+  { pattern: /^pages\\/assets\\/(check-missing|upload|upsert-hashes)$/, methods: ['POST'] },
   { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/d1/database$`), methods: ['GET', 'POST'] },
   { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/query$`), methods: ['POST'] },
   { pattern: new RegExp(`^accounts/${ACCOUNT_ID}/r2/buckets$`), methods: ['GET', 'POST'] },
@@ -46,8 +115,8 @@ export async function onRequest({ request, params }: PagesContext): Promise<Resp
   const init: RequestInit = { method: request.method, headers };
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     const body = await request.arrayBuffer();
-    if (body.byteLength > 1024 * 1024) {
-      return Response.json({ success: false, errors: [{ message: 'Request body is too large.' }] }, { status: 413 });
+    if (body.byteLength > 50 * 1024 * 1024) {
+      return Response.json({ success: false, errors: [{ message: 'Request body exceeds the 50 MiB upload limit.' }] }, { status: 413 });
     }
     init.body = body;
   }
