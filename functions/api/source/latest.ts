@@ -22,7 +22,7 @@ export async function onRequest({ request }: PagesContext): Promise<Response> {
       body?: string;
       assets?: { name: string; browser_download_url: string }[];
     }[];
-    const release = releases[0];
+    const release = releases.find((item) => item.assets?.some((candidate) => candidate.name === ASSET_NAME));
     const asset = release?.assets?.find((item) => item.name === ASSET_NAME);
     if (!release?.tag_name || !asset?.browser_download_url) {
       return Response.json({ error: 'The latest BianXinBlog release does not contain its deployment package yet.' }, { status: 404 });
