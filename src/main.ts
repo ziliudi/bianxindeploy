@@ -369,15 +369,16 @@ async function initializeD1(database: D1Database, sqlFile: string) {
   log(`${database.name} 初始化 SQL 已执行`, 'success');
 }
 
-async function getD1ById(id: string): Promise<D1Database> {
+async function deleteObsoleteMediaDatabase(id: string) {
+  // 旧版 DB_MEDIA 绑定可能残留已被用户手动删除的 D1 UUID。
+  // 这类陈旧绑定不应阻断首次部署：新配置已不再包含 DB_MEDIA，
+  // 因此数据库不存在时只记录提示；存在时才执行清理。
   const databases = await listAllD1();
   const database = databases.find((item) => item.uuid === id);
-  if (!database) throw new Error(`D1 数据库 ID ${id} 在当前账户中不存在。`);
-  return database;
-}
-
-async function deleteObsoleteMediaDatabase(id: string) {
-  const database = await getD1ById(id);
+  if (!database) {
+    log('旧版 DB_MEDIA 绑定引用的 D1 数据库已不在当前账户中（ID：' + id + '）；跳过删除，不影响部署。', 'warning');
+    return;
+  }
   await cf(`${accountPath()}/d1/database/${encodeURIComponent(id)}`, { method: 'DELETE' });
   log('已删除旧版媒体 D1 数据库 DB_MEDIA：' + database.name + '；媒体存储现由 R2 MEDIA_BUCKET 承担。', 'success');
 }
