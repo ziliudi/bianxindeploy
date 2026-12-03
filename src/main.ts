@@ -573,7 +573,7 @@ async function ensurePages(name: string, ids: Record<string, string>, bucketName
       method: 'PATCH',
       body: JSON.stringify({ deployment_configs: { production: productionConfig, preview: previewConfig } }),
     });
-    log('已保留 Pages 项目现有来源设置，仅更新运行时资源绑定：' + name, 'success');
+    log('已保留原 Git 来源连接信息并关闭自动部署，仅更新运行时资源绑定：' + name, 'success');
   } else {
     await cf(accountPath() + '/pages/projects', {
       method: 'POST',
