@@ -555,7 +555,7 @@ async function directUploadLatest(name: string): Promise<{ deployment: Deploymen
   }
   await flushBatch();
 
-  await cf('/pages/assets/upsert-hashes', {
+  await cfWithBearer('/pages/assets/upsert-hashes', jwt, {
     method: 'POST', body: JSON.stringify({ hashes }),
   });
 
