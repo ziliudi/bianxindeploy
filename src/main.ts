@@ -80,7 +80,7 @@ app.innerHTML = `
       </div>
       <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
+      <p class="hint">首次部署会检查并复用现有 D1、R2 绑定；只有资源不存在时才创建。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig.db、goodusers.db、goodposts.db 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有数据库、媒体文件和运行时绑定。不会删除任何现有资源。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><span id="progress-state" class="state">执行中</span></div>
