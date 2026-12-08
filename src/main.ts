@@ -76,7 +76,7 @@ app.innerHTML = `
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small id="resource-bucket-preview">项目名media</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
-      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
+      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时会初始化并切换到 DB_MAIN；旧版三个 D1 不会自动删除，R2 媒体文件保持不变。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
       <p class="hint">首次部署创建或复用一个 D1（DB_MAIN）和一个 R2 存储桶。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodmain 和 goodmedia。更新旧版博客时会初始化并切换到新的 DB_MAIN；旧的 DB_CONFIG、DB_USERS、DB_POSTS 数据库不会自动删除。R2 媒体文件、JWT_SECRET 和 AI 绑定会保留。</p>
     </section>
