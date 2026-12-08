@@ -749,7 +749,7 @@ async function runDeployment() {
   const currentProject = projects.find((project) => project.name === name);
   if (updateMode && !currentProject) return alert('更新模式必须选择当前 Cloudflare 账户中已经存在的博客 Pages 项目。');
   const prompt = updateMode
-    ? '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包更新「' + name + '」。本次只替换站点文件和 Worker，不执行 SQL，不修改或删除 D1、R2 数据及现有绑定。确认继续吗？'
+    ? '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包更新「' + name + '」。本次将初始化并切换到 DB_MAIN，保留旧 D1、R2 媒体文件及 JWT_SECRET；旧三库数据不会迁移。请确认旧数据不再需要。继续吗？'
     : '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包部署「' + name + '」。工具将复用或创建博客所需 D1、R2 资源，并保留已有资源。首次初始化数据库前请确保数据已备份。继续吗？';
   if (!confirm(prompt)) return;
 
