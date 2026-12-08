@@ -24,9 +24,7 @@ const requestedRepo = pageParams.get('repo') || '';
 const requestedBranch = pageParams.get('branch') || '';
 const API = '/api/cf';
 const DATABASES = [
-  { suffix: 'config', binding: 'DB_CONFIG', sql: 'config.sql' },
-  { suffix: 'users', binding: 'DB_USERS', sql: 'users.sql' },
-  { suffix: 'posts', binding: 'DB_POSTS', sql: 'posts.sql' },
+  { suffix: 'main', binding: 'DB_MAIN', sql: 'main.sql' },
 ] as const;
 
 let token = '';
@@ -74,13 +72,13 @@ app.innerHTML = `
       <label class="field-label" for="project">Pages 项目名称</label>
       <div class="project-row"><input id="project" maxlength="58" placeholder="例如 xinblog-site" /><select id="existing"><option value="">新建 Pages 项目</option></select></div>
       <div class="resource-grid">
-        <div><span class="resource-icon">D1</span><strong>3 个数据库</strong><small id="resource-d1-preview">项目名config · 项目名users · 项目名posts</small></div>
+        <div><span class="resource-icon">D1</span><strong>1 个数据库</strong><small id="resource-d1-preview">项目名main</small></div>
         <div><span class="resource-icon">R2</span><strong>媒体存储桶</strong><small id="resource-bucket-preview">项目名media</small></div>
         <div><span class="resource-icon">AI</span><strong>Workers AI</strong><small>自动绑定为 AI</small></div>
       </div>
-      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时只替换程序文件，不会重新初始化或清空 D1 数据库和 R2 媒体文件。</p></div>
+      <div class="notice"><strong>Direct Upload 部署说明</strong><p>无需连接 Cloudflare GitHub App，也无需授权你的 GitHub 仓库。本工具从你选择的 GitHub 仓库 Releases 下载已构建的站点文件和 Pages Worker，再上传到你选择的 Pages 项目。更新时会初始化并切换到 DB_MAIN；旧版三个 D1 不会自动删除，R2 媒体文件保持不变。</p></div>
       <button id="deploy" class="button primary" disabled><span>开始一键部署</span><span aria-hidden="true">↗</span></button>
-      <p class="hint">首次部署会逐项检查并复用现有 D1、R2 绑定；缺少的资源会按全新部署的命名规则自动创建，并绑定到 Pages。旧版 DB_MEDIA 媒体数据库会在移除绑定后删除，媒体文件统一存储在 R2。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodconfig、goodusers、goodposts 和 goodmedia。R2 存储桶内的媒体对象路径及原有分类保持不变，不额外增加项目名前缀目录。更新模式只上传博客程序文件，保留现有业务数据库、媒体文件和运行时绑定；首次部署迁移时会移除并删除已废弃的 DB_MEDIA 数据库。</p>
+      <p class="hint">首次部署创建或复用一个 D1（DB_MAIN）和一个 R2 存储桶。新建资源以 Pages 项目名称作为前缀，例如 good 项目会创建 goodmain 和 goodmedia。更新旧版博客时会初始化并切换到新的 DB_MAIN；旧的 DB_CONFIG、DB_USERS、DB_POSTS 数据库不会自动删除。R2 媒体文件、JWT_SECRET 和 AI 绑定会保留。</p>
     </section>
     <section id="progress-panel" class="panel hidden">
       <div class="panel-head"><div><span class="step">03</span><div><h2>部署进度</h2><p>正在配置 Cloudflare 资源</p></div></div><div class="progress-actions"><button id="copy-logs" class="button secondary" type="button">复制部署日志</button><span id="progress-state" class="state">执行中</span></div></div>
@@ -106,7 +104,7 @@ const resourceD1Preview = $('#resource-d1-preview');
 const resourceBucketPreview = $('#resource-bucket-preview');
 function updateResourceNamesPreview() {
   const projectName = projectInput.value.trim() || '项目名';
-  resourceD1Preview.textContent = [projectName + 'config', projectName + 'users', projectName + 'posts'].join(' · ');
+  resourceD1Preview.textContent = projectName + 'main';
   resourceBucketPreview.textContent = projectName + 'media';
 }
 updateResourceNamesPreview();
@@ -415,11 +413,7 @@ function deploymentConfig(ids: Record<string, string>, bucketName: string, jwtSe
     compatibility_flags: ['nodejs_compat'],
     ai: { binding: 'AI' },
     d1_databases: {
-      DB_CONFIG: { id: ids.DB_CONFIG },
-      DB_USERS: { id: ids.DB_USERS },
-      DB_POSTS: { id: ids.DB_POSTS },
-      // Explicit null removes the obsolete binding from existing Pages projects.
-      DB_MEDIA: null,
+      DB_MAIN: { id: ids.DB_MAIN },
     },
     r2_buckets: { MEDIA_BUCKET: { name: bucketName } },
     ...(jwtSecret ? { env_vars: { JWT_SECRET: { type: 'secret_text', value: jwtSecret } } } : {}),
@@ -687,7 +681,7 @@ async function verifyBlogProjectBindings(name: string) {
   if (missing.length) {
     throw new Error('所选 Pages 项目缺少 BianXinBlog 必需的生产绑定：' + missing.join('、') + '。为避免覆盖其他网站或发布后导致博客故障，已停止更新。请确认选择的是已部署的 BianXinBlog 项目。');
   }
-  log('已确认目标 Pages 项目具备 BianXinBlog 所需的 D1、R2 和 JWT_SECRET 绑定。', 'success');
+  log('已确认目标 Pages 项目具备 DB_MAIN、R2 和 JWT_SECRET 绑定。', 'success');
 }
 
 async function disableAutomaticGitDeployments(name: string) {
@@ -755,7 +749,7 @@ async function runDeployment() {
   const currentProject = projects.find((project) => project.name === name);
   if (updateMode && !currentProject) return alert('更新模式必须选择当前 Cloudflare 账户中已经存在的博客 Pages 项目。');
   const prompt = updateMode
-    ? '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包更新「' + name + '」。本次只替换站点文件和 Worker，不执行 SQL，不修改或删除 D1、R2 数据及现有绑定。确认继续吗？'
+    ? '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包更新「' + name + '」。本次将初始化并切换到 DB_MAIN，保留旧 D1、R2 媒体文件及 JWT_SECRET；旧三库数据不会迁移。请确认旧数据不再需要。继续吗？'
     : '即将从 ' + selectedSource.owner + '/' + selectedSource.repo + '（' + selectedSource.branch + ' 分支）发布包部署「' + name + '」。工具将复用或创建博客所需 D1、R2 资源，并保留已有资源。首次初始化数据库前请确保数据已备份。继续吗？';
   if (!confirm(prompt)) return;
 
@@ -777,56 +771,17 @@ async function runDeployment() {
         const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
         previousBindings = details.deployment_configs?.production || {};
         previousPreviewBindings = details.deployment_configs?.preview || {};
-        log('现有资源绑定读取完成：生产 D1=' + Object.keys(previousBindings.d1_databases || {}).join(',') +
-          '；生产 R2=' + Object.keys(previousBindings.r2_buckets || {}).join(',') +
-          '；生产 JWT_SECRET=' + Boolean(previousBindings.env_vars?.JWT_SECRET) +
-          '；预览 JWT_SECRET=' + Boolean(previousPreviewBindings.env_vars?.JWT_SECRET));
       }
 
       const ids: Record<string, string> = {};
-      const databaseDefinitions = DATABASES.map((definition) => ({ ...definition, name: name + definition.suffix }));
-      const bucketBaseName = name + 'media';
-      let bucketName: string;
-      const existingD1Bindings = previousBindings.d1_databases || {};
-      const existingR2Bindings = previousBindings.r2_buckets || {};
-      const hasExistingResourceBindings =
-        Object.keys(existingD1Bindings).length > 0 || Object.keys(existingR2Bindings).length > 0;
+      const databaseDefinition = DATABASES[0];
+      const database = await ensureD1(name + databaseDefinition.suffix, previousBindings.d1_databases?.[databaseDefinition.binding]?.id);
+      ids[databaseDefinition.binding] = database.uuid;
+      await initializeD1(database, databaseDefinition.sql);
 
-      const obsoleteMediaDatabaseIds = new Set<string>();
-      for (const definition of databaseDefinitions) {
-        const boundId = existingD1Bindings[definition.binding]?.id;
-        let database: D1Database;
-        if (boundId) {
-          database = await ensureD1(definition.name, boundId);
-          ids[definition.binding] = database.uuid;
-          log('复用已绑定数据库 ' + definition.binding + '：' + database.name, 'success');
-        } else {
-          log('Pages 缺少 ' + definition.binding + ' 绑定，按全新部署命名规则创建：' + definition.name);
-          database = await ensureD1(definition.name);
-          ids[definition.binding] = database.uuid;
-          log('新建数据库 ' + definition.binding + '：' + database.name, 'success');
-        }
-        await initializeD1(database, definition.sql);
-      }
-
-      const existingBucket = existingR2Bindings.MEDIA_BUCKET?.name;
-      if (existingBucket) {
-        bucketName = existingBucket;
-        log('沿用已有 R2 存储桶：' + existingBucket, 'success');
-      } else {
-        log('Pages 缺少 MEDIA_BUCKET 绑定，按全新部署命名规则创建：' + bucketBaseName);
-        bucketName = await ensureBucket(bucketBaseName);
-      }
-
-      // DB_MEDIA is obsolete: media files are stored in R2 (MEDIA_BUCKET), not D1.
-      const obsoleteMediaDatabaseId = existingD1Bindings.DB_MEDIA?.id;
-      if (obsoleteMediaDatabaseId) obsoleteMediaDatabaseIds.add(obsoleteMediaDatabaseId);
-      const previewMediaDatabaseId = previousPreviewBindings.d1_databases?.DB_MEDIA?.id;
-      if (previewMediaDatabaseId) obsoleteMediaDatabaseIds.add(previewMediaDatabaseId);
-
-      if (hasExistingResourceBindings) {
-        log('已逐项检查现有绑定：存在的资源继续复用，缺失的资源自动创建；不会因部分绑定缺失而中止。', 'success');
-      }
+      const existingBucket = previousBindings.r2_buckets?.MEDIA_BUCKET?.name;
+      const bucketName = existingBucket || await ensureBucket(name + 'media');
+      if (existingBucket) log('沿用已有 R2 存储桶：' + existingBucket, 'success');
 
       const productionHasJwtSecret = Boolean(previousBindings.env_vars?.JWT_SECRET);
       const previewHasJwtSecret = Boolean(previousPreviewBindings.env_vars?.JWT_SECRET);
@@ -838,12 +793,30 @@ async function runDeployment() {
 
       log('配置 Pages 运行时绑定并创建 Direct Upload 项目…');
       await ensurePages(name, ids, bucketName, productionSecret, previewSecret);
-      for (const obsoleteId of obsoleteMediaDatabaseIds) {
-        await deleteObsoleteMediaDatabase(obsoleteId);
-      }
     } else {
-      log('更新模式已启用：跳过 D1/R2 创建、SQL 初始化和环境变量修改。', 'success');
-      await verifyBlogProjectBindings(name);
+      log('更新模式已启用：准备统一 DB_MAIN；保留现有 R2、AI 和 JWT_SECRET。');
+      const details = await cf<PagesProjectDetails>(accountPath() + '/pages/projects/' + encodeURIComponent(name));
+      const production = details.deployment_configs?.production || {};
+      const preview = details.deployment_configs?.preview || {};
+      const bucketName = production.r2_buckets?.MEDIA_BUCKET?.name;
+      if (!bucketName) throw new Error('现有 Pages 项目缺少 MEDIA_BUCKET，已停止更新。');
+      if (!production.env_vars?.JWT_SECRET) throw new Error('现有 Pages 项目缺少 JWT_SECRET，已停止更新。');
+
+      const existingMainId = production.d1_databases?.DB_MAIN?.id;
+      const database = await ensureD1(name + 'main', existingMainId);
+      await initializeD1(database, 'main.sql');
+
+      // 将生产与预览环境统一切换到 DB_MAIN；不删除旧 D1 数据库，便于需要时手动回退。
+      await cf(accountPath() + '/pages/projects/' + encodeURIComponent(name), {
+        method: 'PATCH',
+        body: JSON.stringify({
+          deployment_configs: {
+            production: { ...production, d1_databases: { DB_MAIN: { id: database.uuid } } },
+            preview: { ...preview, d1_databases: { DB_MAIN: { id: database.uuid } } },
+          },
+        }),
+      });
+      log('生产与预览环境已切换到 DB_MAIN；旧 D1 数据库保留且不会自动删除。', 'success');
       await disableAutomaticGitDeployments(name);
     }
 
